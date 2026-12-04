@@ -4,6 +4,21 @@ Directions the author approved or rejected, with the reason, so no session
 re-opens them. Newest first. The rules that follow from them live in the
 bibles and the prompt builders; this log keeps the why.
 
+- **2026-12-04: the desk and the chamber raised to the book's level.** Up close the desk and
+  its props read as a game asset (tiled red-brown wood, 512 px props, the chest cut to 12 % of its
+  mesh, nothing seated on the wood). The author approved the art direction in
+  `docs/pilot/DESK_ART_DIRECTION.md`: a brown oak top of four pegged boards (not red mahogany, so
+  the runner, the seal and the apple are the only reds), the flame's own reflection in the beeswax
+  as the one living effect, shadows that radiate from the candle with a contact shadow under every
+  object, a history where each mark has a cause (wax and ink as crisp geometry or decals, not a
+  soft map), full-detail props, the apple and goblet enlarged and grouped with the chest, no
+  writing on the sealed letter, one extra prop (a stick of sealing wax with a brass seal bearing
+  the choice rosette). The chamber: first a new bake of the current painting (lens blur, a dimmer,
+  redder hearth, a breathing lantern); a repaint of the lower wall only if that is not enough.
+  Hard limits: no slower to load on a tablet (the critical path gets no more bytes; heavier assets
+  stream in after the book opens and never pop in), the book's own light and colour unchanged, no
+  post-processing, no new dependencies.
+
 - **2026-11-19: Node 26 for CI and local work.** After the November 2026 Node security release
   (HIGH on 26.x, 24.x and 22.x) the author chose to move to the 26 LTS line. CI built on 22 and
   local work ran on 24; now `.nvmrc` holds `26` and CI reads it with `check-latest: true`, so every
