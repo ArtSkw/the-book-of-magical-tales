@@ -23,6 +23,10 @@ bibles and the prompt builders; this log keeps the why.
   low-resolution, tiling texture was the problem); the boards, grain, wax, reflection, shadows
   and marks stay. The micro-grain stays on tablets, kept as cheap as it can be. The scorch and the
   scraped wax spot are softened, not removed.
+  On the second build the author asked for the long soft shadows of the vase, apple and chest
+  back (radiating from the candle) and for more visible wear and patina up close: the scan's old
+  character (rubbed patches, scratches, worn polish) with the new sharpness. The 6 % cap on marks
+  in the art direction gives way to that.
 
 - **2026-11-19: Node 26 for CI and local work.** After the November 2026 Node security release
   (HIGH on 26.x, 24.x and 22.x) the author chose to move to the 26 LTS line. CI built on 22 and
