@@ -2983,7 +2983,6 @@ async function init() {
   // (prototypes/capture.mjs load)
   performance.mark("book-ready");
   liftVeil();
-  setTimeout(() => room.addLate(camera), 0);
   // every other picture now streams in behind the veil (prefetch puts the neighbours first)
   wantArt(artOrder());
   // review aid: the measured body size at the reading pose, readable without a running frame loop

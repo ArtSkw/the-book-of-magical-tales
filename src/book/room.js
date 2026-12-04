@@ -256,20 +256,18 @@ function makeCandle(env, tex) {
   const R = 0.054;
   const TOP = FLAME_Y - 0.085; // rim of the burnt-down pillar
   const waxProf = [
-    [0, 0.106], [R, 0.106], [R, TOP - 0.05], [R - 0.001, TOP - 0.02], [R - 0.003, TOP - 0.004], [R - 0.009, TOP], [R - 0.016, TOP - 0.007], [0.026, TOP - 0.017], [0.012, TOP - 0.021], [0, TOP - 0.022],
+    [0, 0.106], [R, 0.106], [R, TOP - 0.05], [R - 0.0005, TOP - 0.016], [R - 0.002, TOP - 0.006], [R - 0.0045, TOP - 0.0012], [R - 0.008, TOP], [R - 0.0115, TOP - 0.0012],
+    [R - 0.015, TOP - 0.005], [0.03, TOP - 0.013], [0.02, TOP - 0.019], [0.01, TOP - 0.0215], [0, TOP - 0.022],
   ].map(([r, y]) => new THREE.Vector2(r, y));
   const candleGeo = new THREE.LatheGeometry(waxProf, 96);
-  // an uneven, melted rim
+  // an uneven, melted rim: slow soft dips where the wax ran over, no teeth
   const cp = candleGeo.attributes.position;
-  const rr = rng(31);
-  const wob = Array.from({ length: 97 }, () => rr());
   for (let i = 0; i < cp.count; i++) {
     const y = cp.getY(i);
     if (y < TOP - 0.04) continue;
     const a = Math.atan2(cp.getZ(i), cp.getX(i));
-    const k = Math.floor(((a + Math.PI) / (Math.PI * 2)) * 96);
-    const n = Math.sin(a * 3 + 1.2) * 0.5 + wob[k] * 0.5;
-    cp.setY(i, y - n * 0.012 * smoothstep01((y - TOP + 0.04) / 0.04));
+    const n = 0.5 + 0.3 * Math.sin(a * 2 + 1.2) + 0.15 * Math.sin(a * 3 + 0.4) + 0.08 * Math.sin(a * 5 + 2.6);
+    cp.setY(i, y - n * 0.01 * smoothstep01((y - TOP + 0.04) / 0.04));
   }
   candleGeo.computeVertexNormals();
   // the pillar leans a degree, about its top (the wick stays under the flame)
@@ -286,6 +284,8 @@ function makeCandle(env, tex) {
   const RUNS = [
     [0.3, 0.16, 0.0048], [1.25, 0.07, 0.004], [2.05, 0.2, 0.0055], [2.9, 0.05, 0.0036], [3.7, 0.12, 0.0045], [4.55, 0.2, 0.005], [5.4, 0.09, 0.004],
   ];
+  // the socket's outside, from its lip down the stem to the dish, for the runs that overflow it
+  const OVER = [[0.063, 0.1205], [0.07, 0.11], [0.062, 0.098], [0.036, 0.086], [0.032, 0.06], [0.042, 0.032], [0.07, 0.0222], [0.115, 0.0185]];
   for (const [a0, len0, w0] of RUNS) {
     const top = TOP - 0.013 - r() * 0.006; // below the lowest of the melted rim
     const len = Math.min(len0, top - 0.112);
@@ -300,12 +300,22 @@ function makeCandle(env, tex) {
       const a = a0 + wander * Math.sin(2.2);
       pool.position.set(Math.cos(a) * (R + w0 * 0.2), 0.117 - TOP, Math.sin(a) * (R + w0 * 0.2));
       pillar.add(pool);
+      if (len0 >= 0.2) {
+        // it fills the socket and spills over: down the stem, a pool on the dish
+        const ow = w0 * 1.1;
+        group.add(makeRun(OVER, wax, { a0: a, len: 0.15, w0: ow, wander: 0.05, lift: 0.9, bead: 0.0 }));
+        const dish = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 10, 0, Math.PI * 2, 0, Math.PI / 2), wax);
+        dish.scale.set(0.02, 0.0026, 0.015);
+        const da = a + 0.05 * Math.sin(2.2);
+        dish.position.set(Math.cos(da) * 0.086, 0.0198, Math.sin(da) * 0.086);
+        dish.rotation.y = -da;
+        group.add(dish);
+      }
     }
   }
   // a little spilt wax on the dish and in the socket
-  const spill = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.008, 64), wax);
-  spill.position.y = 0.112;
-  spill.scale.set(1, 1, 0.8);
+  const spill = new THREE.Mesh(new THREE.CylinderGeometry(0.0595, 0.0595, 0.008, 64), wax);
+  spill.position.y = 0.111;
   group.add(spill);
   const puddle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.004, 48), wax);
   puddle.position.set(DISH * 0.6, 0.024, 0.04);
@@ -315,8 +325,9 @@ function makeCandle(env, tex) {
   wick.rotation.z = 0.12;
   group.add(wick);
   // its tip curls over and glows: an ember
-  const ember = new THREE.Mesh(new THREE.SphereGeometry(0.0026, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.75, 0.22) }));
-  ember.position.set(-0.0016, TOP + 0.0125, 0);
+  const ember = new THREE.Mesh(new THREE.SphereGeometry(0.0026, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.35, 0.24, 0.03), transparent: true, depthWrite: false, depthTest: false }));
+  ember.position.set(-0.0019, TOP + 0.0125, 0);
+  ember.renderOrder = 12; // over the flame (10) and its glow, which would otherwise hide it
   group.add(ember);
   group.traverse((o) => {
     if (o.isMesh) {
@@ -504,6 +515,14 @@ function makeInkwell(env, tex) {
   const g = new THREE.Group();
   const pewter = new THREE.MeshStandardMaterial({ color: 0x8c8478, metalness: 0.85, roughness: 0.5, envMap: env, envMapIntensity: 0.9 });
   pewter.roughnessMap = tex.brass.rough;
+  // the shoulder polished by handling: the flame shows there once, small and crisp
+  pewter.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vInkY;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvInkY = position.y;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vInkY;")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.13, smoothstep(0.06, 0.07, vInkY) * (1.0 - smoothstep(0.084, 0.09, vInkY)));");
+  };
+  pewter.customProgramCacheKey = () => "pewter-shoulder";
   const prof = [[0, 0], [0.095, 0], [0.1, 0.008], [0.098, 0.02], [0.084, 0.03], [0.086, 0.066], [0.074, 0.08], [0.05, 0.088], [0.04, 0.1], [0.046, 0.112], [0.036, 0.115], [0.032, 0.102], [0, 0.1]].map(([r, y]) => new THREE.Vector2(r, y));
   const geo = new THREE.LatheGeometry(prof, 96);
   geo.rotateY(Math.PI); // its seam (normals recomputed below) to the back, never on the reader's side
@@ -548,6 +567,13 @@ function makeInkwell(env, tex) {
   const meniscus = [[0.0322, 0.1046], [0.0305, 0.1033], [0.028, 0.1027], [0.02, 0.1024], [0, 0.1023]].map(([r, y]) => new THREE.Vector2(r, y));
   const ink = new THREE.Mesh(new THREE.LatheGeometry(meniscus, 96), new THREE.MeshStandardMaterial({ color: 0x07060a, roughness: 0.04, envMap: env }));
   g.add(ink);
+  // the flame's spark on the ink, on its far half (the half the reader sees past the lip),
+  // drawn out a little towards the eye as a reflection on a liquid is
+  const spark = new THREE.Mesh(new THREE.PlaneGeometry(0.011, 0.017), new THREE.MeshBasicMaterial({ map: softGlow(32), color: new THREE.Color(1.4, 1.05, 0.7), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  spark.rotation.x = -Math.PI / 2;
+  spark.position.set(0.007, 0.1028, -0.013);
+  spark.renderOrder = 3;
+  g.add(spark);
   shadows(g, false);
   return g;
 }
@@ -650,14 +676,21 @@ function makeKey() {
   const geo = creaseNormals(new THREE.ExtrudeGeometry(shape, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.0026, bevelSize: 0.0019, bevelSegments: 3, curveSegments: 16 }), 0.85);
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, 0.0026, 0);
-  // the faces and the walls dark iron, the rims (the bevel between them) rubbed bright by hands
+  // dark iron, rubbed bright by hands where they hold and touch it: every rim (the bevel), the top
+  // of the bow most, along the shaft a little, the bit's tips; so it reads on the dark runner
   const n = geo.attributes.normal;
+  const kp = geo.attributes.position;
   const col = new Float32Array(n.count * 3);
-  const dark = new THREE.Color("#3b332c");
-  const bright = new THREE.Color("#c2a888");
+  const dark = new THREE.Color("#2c2622");
+  const worn = new THREE.Color("#4a4038");
+  const bright = new THREE.Color("#c4a67c");
   const c = new THREE.Color();
+  const ss = THREE.MathUtils.smoothstep;
   for (let i = 0; i < n.count; i++) {
-    c.copy(dark).lerp(bright, Math.exp(-(((Math.abs(n.getY(i)) - 0.6) / 0.22) ** 2)));
+    const x = kp.getX(i);
+    const top = ss(n.getY(i), 0.7, 0.95);
+    const rub = top * Math.max(0.6 * (1 - ss(x, 0.022, 0.046)), 0.12, 0.45 * ss(x, 0.17, 0.2));
+    c.copy(dark).lerp(worn, rub).lerp(bright, Math.exp(-(((Math.abs(n.getY(i)) - 0.6) / 0.24) ** 2)) * (0.75 + 0.25 * (1 - ss(x, 0.03, 0.05))));
     c.toArray(col, i * 3);
   }
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
@@ -666,7 +699,7 @@ function makeKey() {
   // rubbed edges polished
   const iron = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.82 });
   iron.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.26, smoothstep(0.06, 0.25, vColor.r));");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.26, smoothstep(0.1, 0.3, vColor.r));");
   };
   g.add(new THREE.Mesh(geo, iron));
   shadows(g, false, false);
@@ -710,11 +743,8 @@ function makeLetter(parchmentImg) {
       c.fillStyle = "#e9d8b0";
       c.fillRect(0, 0, w, h);
     }
-    // laid paper: close faint laid lines along the sheet, chain lines across it further apart
-    c.fillStyle = "rgba(90,60,30,0.05)";
-    for (let x = 0; x < w; x += 3) c.fillRect(x, 0, 1, h);
-    c.fillStyle = "rgba(90,60,30,0.06)";
-    for (let y = 22; y < h; y += 44) c.fillRect(0, y, w, 2);
+    // laid paper: its laid and chain lines barely there in the colour (they read as corrugated
+    // card); the sheen below carries them
     // the crease of each fold: a hairline, lighter on its far side
     for (const y of [h / 3, (2 * h) / 3]) {
       c.fillStyle = "rgba(80,50,25,0.22)";
@@ -723,7 +753,17 @@ function makeLetter(parchmentImg) {
       c.fillRect(0, y, w, 1);
     }
   });
-  const paper = new THREE.MeshStandardMaterial({ map: tex, color: 0xa89a80, roughness: 0.92, side: THREE.DoubleSide });
+  // the laid lines in the paper's finish: a touch smoother along each line, seen only as the light
+  // grazes the sheet
+  const laid = canvasTex(256, 192, (c, w, h) => {
+    c.fillStyle = "#fff";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = "rgba(0,0,0,0.07)";
+    for (let x = 0; x < w; x += 1.5) c.fillRect(x, 0, 0.6, h);
+    c.fillStyle = "rgba(0,0,0,0.05)";
+    for (let y = 11; y < h; y += 22) c.fillRect(0, y, w, 1);
+  }, { srgb: false });
+  const paper = new THREE.MeshStandardMaterial({ map: tex, roughnessMap: laid, color: 0xa89a80, roughness: 0.92, side: THREE.DoubleSide });
   const FOLD = H_ / 6;
   const lift = (x, z) => 0.002 + Math.max(0, Math.abs(z) - FOLD) * 0.16 + Math.pow(Math.abs(x) / (W_ / 2), 4) * 0.004;
   const g = new THREE.Group();
@@ -796,50 +836,50 @@ function makeLetter(parchmentImg) {
 
 // A stick of red sealing wax, one end melted and blackened by the flame, and a small brass seal
 // with the rosette cut in its face, lying by the letter (spec §4).
+const STICK_ROT = 1.95; // the sealing wax lying across the reader's view, its melted end to the right
 function makeSealingSet(env, tex) {
   const g = new THREE.Group();
-  const wax = new THREE.MeshStandardMaterial({ color: 0x9a2216, roughness: 0.42, metalness: 0 });
-  // the stick: square in section with soft corners
+  // the stick: a slightly flattened oval in section, its sides smooth, a little sheen
   const L = 0.13;
   const S = 0.0062;
-  const sec = new THREE.Shape();
-  const k = 0.0022;
-  sec.moveTo(-S + k, -S);
-  sec.lineTo(S - k, -S);
-  sec.quadraticCurveTo(S, -S, S, -S + k);
-  sec.lineTo(S, S - k);
-  sec.quadraticCurveTo(S, S, S - k, S);
-  sec.lineTo(-S + k, S);
-  sec.quadraticCurveTo(-S, S, -S, S - k);
-  sec.lineTo(-S, -S + k);
-  sec.quadraticCurveTo(-S, -S, -S + k, -S);
-  const stickGeo = new THREE.ExtrudeGeometry(sec, { depth: L, bevelEnabled: false, curveSegments: 6, steps: 24 });
+  const SY = S * 0.82;
+  const sec = new THREE.Shape().absellipse(0, 0, S, SY, 0, Math.PI * 2, false);
+  const stickGeo = creaseNormals(new THREE.ExtrudeGeometry(sec, { depth: L, bevelEnabled: false, curveSegments: 28, steps: 30 }), 0.9);
   stickGeo.translate(0, 0, -L / 2);
-  // the melted end slumps and rounds off, darkened (vertex colour)
+  // the end held in the flame: melted, slumped to the desk and rounded, black with soot, and one
+  // drip run off it (vertex colour)
   const sp = stickGeo.attributes.position;
   const col = new Float32Array(sp.count * 3);
   const red = new THREE.Color(1, 1, 1);
-  const soot = new THREE.Color(0.25, 0.12, 0.1);
+  const soot = new THREE.Color(0.16, 0.08, 0.07);
   const c = new THREE.Color();
   for (let i = 0; i < sp.count; i++) {
-    const t = THREE.MathUtils.smoothstep(sp.getZ(i), L / 2 - 0.016, L / 2);
-    sp.setX(i, sp.getX(i) * (1 - 0.35 * t));
-    sp.setY(i, sp.getY(i) * (1 - 0.45 * t) - S * 0.35 * t);
-    sp.setZ(i, sp.getZ(i) - 0.004 * t * (1 - Math.abs(sp.getX(i)) / S));
-    c.copy(red).lerp(soot, t * 0.85);
+    const t = THREE.MathUtils.smoothstep(sp.getZ(i), L / 2 - 0.022, L / 2);
+    const x = sp.getX(i);
+    const y = sp.getY(i);
+    const round = Math.sqrt(Math.max(0, 1 - (x / S) ** 2 - (y / SY) ** 2)); // 1 on the cap's middle
+    sp.setX(i, x * (1 + 0.18 * t));
+    sp.setY(i, y * (1 - 0.4 * t) - SY * 0.42 * t);
+    sp.setZ(i, sp.getZ(i) - 0.006 * t * (1 - round * 0.4) + 0.003 * t * round);
+    c.copy(red).lerp(soot, Math.min(1, t * 1.25) * (0.75 + 0.25 * Math.sin(x * 900 + y * 500)));
     c.toArray(col, i * 3);
   }
   stickGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  stickGeo.computeVertexNormals();
-  wax.vertexColors = true;
+  const wax = new THREE.MeshStandardMaterial({ color: 0x9a2216, roughness: 0.34, metalness: 0, vertexColors: true });
   const stick = new THREE.Mesh(stickGeo, wax);
-  stick.position.set(0, S, 0);
-  stick.rotation.y = 1.19; // along the letter's back edge
+  stick.position.set(0, SY, 0);
+  stick.rotation.y = STICK_ROT;
   g.add(stick);
-  // a drop that fell from it
+  // a drip that ran off the melted end and set on the wood
+  const along = new THREE.Vector3(Math.sin(STICK_ROT), 0, Math.cos(STICK_ROT));
+  const drip = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 12), new THREE.MeshStandardMaterial({ color: 0x5a1610, roughness: 0.3 }));
+  drip.scale.set(0.0058, 0.0018, 0.0046);
+  drip.position.copy(along).multiplyScalar(L / 2 + 0.006).setY(0.0012);
+  drip.rotation.y = STICK_ROT;
+  g.add(drip);
   const drop = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 32, 12), new THREE.MeshStandardMaterial({ color: 0x8e1b12, roughness: 0.34 }));
   drop.scale.y = 0.3;
-  drop.position.set(-0.03, 0.0012, -0.032);
+  drop.position.set(-0.035, 0.0012, 0.032);
   g.add(drop);
   // the brass seal: a turned handle lying on its side, its face (the rosette cut in) to the reader
   const brass = brassMaterial(tex, env, { repeat: 0.6 });
@@ -875,7 +915,7 @@ function makeSealingSet(env, tex) {
   seal.add(body, faceDisc);
   seal.rotation.z = Math.PI / 2; // lying, its face towards -x
   seal.rotation.y = -1.9; // turned so the face looks at the reader
-  seal.position.set(0.055, 0.0128, -0.01);
+  seal.position.set(0.06, 0.0128, -0.07); // behind the stick, clear of it
   g.add(seal);
   shadows(g, false);
   return g;
@@ -2581,6 +2621,42 @@ function goldBrown(obj) {
   });
 }
 
+// The goblet's bowl inside: dark, worn brass (it saw the room's bright panel as a pale khaki
+// paint). A surface whose normal points to the cup's axis, above the stem, takes half the colour,
+// a duller finish and a third of the room's light: one soft gleam at most.
+function darkBowl(obj) {
+  const seen = new Set();
+  obj.traverse((o) => {
+    const m = o.isMesh && o.material;
+    if (!m || seen.has(m) || !m.isMeshStandardMaterial) return;
+    seen.add(m);
+    o.geometry.computeBoundingBox();
+    const b = o.geometry.boundingBox;
+    const f = (v) => v.toFixed(5);
+    const h = b.max.y - b.min.y;
+    const [cx, cz, y0, y1, r0, r1] = [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, b.min.y + 0.36 * h, b.min.y + 0.44 * h, b.max.y - 0.06 * h, b.max.y - 0.02 * h].map(f);
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vBowlP;\nvarying vec3 vBowlN;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBowlP = position;\nvBowlN = normal;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vBowlP;\nvarying vec3 vBowlN;")
+        .replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+          vec2 bowlR = vBowlP.xz - vec2(${cx}, ${cz});
+          // its walls (facing the axis) and its floor (facing up, below the rim)
+          float bowlUp = smoothstep(0.6, 0.9, normalize(vBowlN).y) * (1.0 - smoothstep(${r0}, ${r1}, vBowlP.y));
+          float bowl = max(smoothstep(0.1, -0.35, dot(normalize(vBowlN.xz + 1e-5), bowlR / (length(bowlR) + 1e-5))), bowlUp) * smoothstep(${y0}, ${y1}, vBowlP.y);
+          diffuseColor.rgb *= mix(1.0, 0.5, bowl);`
+        )
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.48), bowl);")
+        .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mix(1.0, 0.3, bowl);\nreflectedLight.indirectDiffuse *= mix(1.0, 0.4, bowl);");
+    };
+    m.customProgramCacheKey = () => `bowl-${cx}-${cz}-${y0}-${y1}-${r0}`;
+  });
+}
+
 // Poses one prop where it belongs on the desk (its scale from its size, so the light file and the
 // full one land alike), its metals mirroring the room; returns its height.
 function poseProp(name, obj, env) {
@@ -2615,7 +2691,10 @@ function poseProp(name, obj, env) {
     russet(obj);
     return box.max.y - box.min.y;
   }
-  if (name === "goblet") return fit(0.19, new THREE.Vector3(1.5, 0, -0.78)); // 5 cm across the bowl, a real cup
+  if (name === "goblet") {
+    darkBowl(obj);
+    return fit(0.19, new THREE.Vector3(1.5, 0, -0.78)); // 5 cm across the bowl, a real cup
+  }
   if (name === "brass_pot") return fit(0.26, new THREE.Vector3(-1.66, 0, -0.18), 0.4);
   if (name === "chest") return fit(0.56, new THREE.Vector3(1.9, 0, -1.3), -0.35);
   if (name === "brass_vase") return fit(0.36, new THREE.Vector3(-0.62, 0, -1.3), 0, true);
@@ -2792,6 +2871,13 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   shade({ x: 0.185, z: 0.025, hx: 0.019, hz: 0.019, r: 0.003, h: 0.011, near: 0.006, far: 0.006, surface: "cloth" }, key3.position, key3.rotation.y);
   // the letter: tight under its flat middle, wider under the lifted flaps
   shade({ x: 0, z: 0, hx: 0.3, hz: 0.225, r: 0.006, h: 0.02, near: 0.01, far: 0.012, flap: 0.02, core: 0.75 }, letter.position, letter.rotation.y);
+  // the sealing wax and the seal: in front of the book on its right, where every opening frame
+  // shows them (tablet either way, phone), clear of the cover's sweep and of every control
+  const sealing = makeSealingSet(propEnv, tex);
+  sealing.position.set(0.62, 0, 1.18);
+  scene.add(sealing);
+  shade({ x: 0, z: 0, hx: 0.0066, hz: 0.068, r: 0.005, h: 0.011, near: 0.006, far: 0.008, rot: STICK_ROT }, sealing.position);
+  shade({ x: 0.07, z: -0.098, hx: 0.011, hz: 0.03, r: 0.008, h: 0.024, near: 0.008, far: 0.01, rot: -0.33 }, sealing.position);
   // the lavender: along its stems (on the wood), and a soft one under the heads (on the runner)
   shade({ x: 0.2, z: 0, hx: 0.21, hz: 0.014, h: 0.03, near: 0.008, far: 0.01, core: 0.6 }, lavender.position, lavender.rotation.y);
   shade({ x: 0.34, z: 0, hx: 0.05, hz: 0.03, r: 0.03, h: 0.035, near: 0.02, far: 0.02, core: 0.45, surface: "cloth" }, lavender.position, lavender.rotation.y);
@@ -2835,17 +2921,6 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
     bookLeft.forEach((b, i) => deskShadows.set(bookLeftAt[i], { ...b, core: b.core * k, hide: k === 0 }));
   };
   // a prop that came after the room was built: the objects to compile and add (null: none)
-  // what no first frame shows, set on the desk once the book is ready (addLate, main.js): the
-  // sealing wax and seal by the letter lie outside every reading and opening frame
-  room.addLate = async (camera) => {
-    const sealing = makeSealingSet(room.propEnv, tex);
-    sealing.position.set(1.56, 0, 0.645); // (spec §7: about (1.62, 0.70); just behind the letter)
-    sealing.updateMatrixWorld(true);
-    await renderer.compileAsync(sealing, camera, scene);
-    scene.add(sealing);
-    shade({ x: 0, z: 0, hx: 0.0062, hz: 0.065, r: 0.004, h: 0.012, near: 0.006, far: 0.008, rot: 1.19 }, sealing.position);
-    shade({ x: 0.065, z: -0.038, hx: 0.011, hz: 0.03, r: 0.008, h: 0.024, near: 0.008, far: 0.01, rot: -0.33 }, sealing.position);
-  };
   room.place = (name, obj) => {
     const out = placeProp(name, obj, room.propEnv, deskShadows);
     if (out) placed[name] = obj;
