@@ -277,10 +277,11 @@ function makeCandle(env, tex) {
   core.scale.setScalar(0.16);
   core.position.set(CANDLE.x, FLAME_Y - 0.025, CANDLE.z);
   core.renderOrder = 9;
-  // warm pool of light on the desk around the candle (painted, not computed)
+  // warm pool of light on the desk around the candle (painted, not computed; a little under the
+  // old desk's, as the flame's own reflection now adds to it)
   const pool2 = new THREE.Mesh(
     new THREE.PlaneGeometry(1.5, 1.5),
-    new THREE.MeshBasicMaterial({ map: radialTexture([[0, "rgba(255,170,90,0.15)"], [0.4, "rgba(255,140,60,0.045)"], [1, "rgba(255,120,40,0)"]]), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
+    new THREE.MeshBasicMaterial({ map: radialTexture([[0, "rgba(255,170,90,0.22)"], [0.4, "rgba(255,140,60,0.066)"], [1, "rgba(255,120,40,0)"]]), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
   );
   pool2.rotation.x = -Math.PI / 2;
   pool2.position.set(CANDLE.x, 0.003, CANDLE.z);
@@ -731,6 +732,7 @@ function makeDust(count = 170) {
 //   the normal and the roughness) that keeps it sharp up close (see bakeMicroGrain);
 // - the wax is satin, rougher where hands wear it, burnished on the front arris, dull in the
 //   dust at the back; pores and seams break the gleam into threads;
+// - the room's fill falls off away from the candle (DESK.fill), so the desk sinks into its corners;
 // - the only gloss is the flame's own reflection (see "the flame in the wax"): the key, the
 //   glow and the moon light the wood but leave no highlight of their own on it.
 const DESK = {
@@ -740,8 +742,11 @@ const DESK = {
   // desk's frames point by point
   oak: [0.078, 0.034, 0.018],
   scan: [0.0878, 0.0291, 0.0076], // the scan's mean colour (textures/desk_diff), linear
+  // the room's fill on the wood falls to `far` of itself away from the candle (half way at
+  // `reach`), so the desk sinks into its corners as the old desk did
+  fill: { far: 0.4, reach: 1.2 },
   env: 0.15, // the room's reflection in the wax, of what the material would take: a breath of it
-  gleam: 0.4, // the flame's brightness in the wax (see "the flame in the wax")
+  gleam: 0.32, // the flame's brightness in the wax (see "the flame in the wax")
   // the butterfly key over the shrinkage split (§3 mark 11), slid along x from (-1.38, 1.08) into
   // the tablet's opening frame; the split runs 0.62 of its length to the left of it, 0.38 to the right
   mend: [-0.42, 1.08],
@@ -1045,11 +1050,12 @@ const DESK_MAP = /* glsl */ `
   vec3 dNW = normalize(mix(vDeskN, normalize(vec3(dTilt.x, 1.0, dTilt.y)), topF));
   diffuseColor.rgb = dCol;
 `;
-// The micro-grain, baked once from the scan when the room is built: its detail over its own blur
-// (r: the ratio / 2), as the shader once took it from two reads of the 2048 px scan, and its
-// normal's tilt (g, b), 512 px a side, so the desk reads it in one tap of a small texture (about
-// 15 ms, once). Its pixels stay in memory (a DataTexture), so a lost GL context gets it back.
-function bakeMicroGrain(wood) {
+// The micro-grain, baked once from the scan as soon as the scan is in (main.js, while the rest
+// still loads): its detail over its own blur (r: the ratio / 2), as the shader once took it from
+// two reads of the 2048 px scan, and its normal's tilt (g, b), 512 px a side, so the desk reads it
+// in one tap of a small texture (about 15 ms, once). Its pixels stay in memory (a DataTexture), so
+// a lost GL context gets it back.
+export function bakeMicroGrain(wood) {
   const N = 512;
   const M = N - 1;
   const cv = document.createElement("canvas");
@@ -1108,7 +1114,7 @@ function deskMaterial(wood, weak) {
     uEnvSpec: { value: DESK.env },
     uFlame: { value: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z) },
     uFlameI: { value: DESK.gleam },
-    uMicro: { value: weak ? null : bakeMicroGrain(wood) },
+    uMicro: { value: wood.micro }, // (null on a weak device, which does not read it)
   };
   const mat = new THREE.MeshStandardMaterial({ map: wood.map, normalMap: wood.normal, envMapIntensity: 0.22 });
   if (weak) mat.defines = { DESK_WEAK: "" };
@@ -1128,6 +1134,8 @@ function deskMaterial(wood, weak) {
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
         reflectedLight.indirectSpecular *= uEnvSpec;
+        vec2 dC = vDeskW.xz - DESK_CANDLE;
+        reflectedLight.indirectDiffuse *= mix(${DESK.fill.far.toFixed(2)}, 1.0, 1.0 / (1.0 + dot(dC, dC) / ${(DESK.fill.reach ** 2).toFixed(3)}));
         // the flame in the wax: its own specular lobe, from where it burns
         {
           vec3 fL = (viewMatrix * vec4(uFlame, 1.0)).xyz - geometryPosition;
@@ -1135,7 +1143,7 @@ function deskMaterial(wood, weak) {
           fL *= inversesqrt(fD2);
           PhysicalMaterial fm = material;
           fm.roughness = max(material.roughness, 0.36); // satin, never a mirror
-          vec3 fS = saturate(dot(geometryNormal, fL)) * BRDF_GGX(fL, geometryViewDir, geometryNormal, fm) * vec3(1.0, 0.74, 0.44) * (uFlameI / fD2) * dGleam;
+          vec3 fS = saturate(dot(geometryNormal, fL)) * BRDF_GGX(fL, geometryViewDir, geometryNormal, fm) * vec3(1.0, 0.6, 0.32) * (uFlameI / fD2) * dGleam;
           reflectedLight.directSpecular += fS / (1.0 + fS * 0.9); // rolls off before it could clip
         }`
       );

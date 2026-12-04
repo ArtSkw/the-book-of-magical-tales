@@ -45,7 +45,7 @@
 //   dpr=1.5             pin the canvas resolution
 import * as THREE from "three";
 import { createBook, thicknessFor, sideProfile, leafSwing, W, D, BT, SQUARE, HINGE } from "./book.js";
-import { createRoom, loadProps, CANDLE } from "./room.js";
+import { createRoom, loadProps, bakeMicroGrain, CANDLE } from "./room.js";
 import { createPageArtist, makeGrain, PAGE_ASPECT, PAGE_UNITS_W, PAGE_UNITS_H, TEXT_MARGINS } from "./pageArt.js";
 import { allImageSources, spreadImage, normaliseImage } from "./pages.js";
 import { storyFor, ui } from "./story.js";
@@ -509,9 +509,14 @@ async function loadAll() {
   const fontsReady = fontsUsable();
   const firstArt = wantArt(criticalArt(), true); // the rest streams in once the veil lifts
   const tx = (name, srgb = true) => loadTex(T + name + ".webp", srgb);
-  const [textures, images_] = await Promise.all([
+  // the desk's scan (its roughness comes from its grain, room.js), and its micro-grain baked from
+  // it as soon as it is in, while the rest still loads
+  const desk = Promise.all([tx("desk_diff"), tx("desk_nor", false)]);
+  const micro = desk.then(([map, normal]) => (LOW ? null : bakeMicroGrain({ map, normal })));
+  const [[wood, woodN], woodMicro, textures, images_] = await Promise.all([
+    desk,
+    micro,
     Promise.all([
-      tx("desk_diff"), tx("desk_nor", false), // the desk's roughness comes from its grain (room.js)
       tx("leather_diff"), tx("leather_nor", false), tx("leather_rough", false),
       tx("boardin_diff"), tx("boardin_nor", false), tx("boardin_orm", false),
       tx("spine_diff"), tx("spine_nor", false), tx("spine_orm", false),
@@ -523,7 +528,7 @@ async function loadAll() {
   ]);
   // the desk's own textures are in (on a slow line they had its whole width): now the props
   const props = loadProps(BASE);
-  const [wood, woodN, lea, leaN, leaR, binC, binN, binO, spC, spN, spO, brC, brR, paperN, weaveN, runner, feather, chamberWall] = textures;
+  const [lea, leaN, leaR, binC, binN, binO, spC, spN, spO, brC, brR, paperN, weaveN, runner, feather, chamberWall] = textures;
   const [parchment, coverArt] = images_;
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   for (const t of [binC, binN, binO, spC, spN, spO, paperN]) t.anisotropy = aniso;
@@ -532,7 +537,7 @@ async function loadAll() {
   const fontsOk = await fontsReady;
   if (!fontsOk) console.warn("[book] EB Garamond not usable in canvas yet; pages will be redrawn when it arrives");
   return {
-    wood: { map: wood, normal: woodN },
+    wood: { map: wood, normal: woodN, micro: woodMicro },
     book: {
       leather: { map: lea, normal: leaN, rough: leaR },
       boardIn: { map: binC, normal: binN, orm: binO },
