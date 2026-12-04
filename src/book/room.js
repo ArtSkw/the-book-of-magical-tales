@@ -717,6 +717,205 @@ function makeDust(count = 170) {
   return { points: pts, mat };
 }
 
+// ---------- the desk top ----------
+// European oak, a century and a half in use, waxed and darkened by smoke and hands to a brown oak
+// (docs/pilot/DESK_ART_DIRECTION.md §3): four boards along x, wide in the middle, with tight
+// hand-planed seams, pegged at both ends. All of it is the desk's own shader over the one scan
+// (textures/desk_*), so it costs no download:
+// - each board takes its own region of the scan (two of them mirrored) and its own tone, so no
+//   figure repeats on the desk;
+// - the scan's colour is not used, only its grain: its detail over its own blurred self (a high
+//   mip) is laid over the oak's colour, so its red and its half-unit blotches are gone and the
+//   wood takes the hue it should have under the candle; the same scan, small, is the micro-grain
+//   (pores in the colour, the normal and the roughness) that keeps it sharp up close;
+// - the wax is satin, rougher where hands wear it, burnished on the front arris, dull in the
+//   dust at the back; pores and seams break the gleam into threads;
+// - the room's fill reaches the wood at DESK.fill of its strength, so the candle's falloff reads;
+// - the only gloss is the flame's own reflection (see "the flame in the wax"): the key, the
+//   glow and the moon light the wood but leave no highlight of their own on it.
+const DESK = {
+  joints: [-1.2, -0.14, 0.96], // the seams between the four boards (z)
+  pegX: 2.12,
+  oak: [0.24, 0.18, 0.11], // the wax-darkened oak, linear (tuned against §3's rendered colours)
+  fill: [0.6, 0.5, 0.38], // the room's fill on the wood: weaker, and warmer, as candlelight bounced off oak and plaster is
+  reach: 1.4, // the candle's light on the wood falls to half at this distance (see deskMaterial)
+  env: 0.15, // the room's reflection in the wax, of what the material would take: a breath of it
+  gleam: 0.4, // the flame's brightness in the wax (see "the flame in the wax")
+};
+const DESK_GLSL = /* glsl */ `
+varying vec3 vDeskW;
+varying vec3 vDeskN;
+uniform vec3 uOak;
+uniform vec3 uFill;
+uniform float uEnvSpec;
+uniform vec3 uFlame;   // the flame's heart, world (swaying with its tip)
+uniform float uFlameI; // its brightness in the wax (flicker and the intro's light in it)
+float dHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float dNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(dHash(i), dHash(i + vec2(1.0, 0.0)), f.x), mix(dHash(i + vec2(0.0, 1.0)), dHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float dLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// a line of half-width w at distance d, as the pixel covers it (fw: the pixel's size in d)
+float dLine(float d, float w, float fw) {
+  return clamp((min(d + 0.5 * fw, w) - max(d - 0.5 * fw, -w)) / fw, 0.0, 1.0);
+}
+// the four boards: where each takes the scan (u, v offset), mirrored (u, v sign), its tone
+const vec4 BOARD_UV[4] = vec4[4](vec4(0.0, 0.0, 1.0, 1.0), vec4(0.43, 0.41, 1.0, 1.0), vec4(0.21, 0.2, -1.0, 1.0), vec4(0.77, 1.0, 1.0, -1.0));
+const vec3 BOARD_TONE[4] = vec3[4](vec3(0.95, 0.94, 0.93), vec3(1.03, 1.03, 1.0), vec3(1.0, 0.985, 0.95), vec3(1.05, 1.06, 1.06));
+const float BOARD_Z0[4] = float[4](-1.77, -1.2, -0.14, 0.96);
+const vec2 DESK_CANDLE = vec2(${CANDLE.x.toFixed(2)}, ${CANDLE.z.toFixed(2)});
+const float DESK_J[3] = float[3](${DESK.joints.map((z) => z.toFixed(2)).join(", ")});
+`;
+// the desk's colour, roughness and normal, computed once for the lighting that follows
+const DESK_MAP = /* glsl */ `
+  vec2 P = vDeskW.xz;
+  float topF = smoothstep(0.6, 0.9, vDeskN.y);
+  int bi = P.y < ${DESK.joints[0].toFixed(2)} ? 0 : P.y < ${DESK.joints[1].toFixed(2)} ? 1 : P.y < ${DESK.joints[2].toFixed(2)} ? 2 : 3;
+  vec4 bUV = BOARD_UV[bi];
+  // the scan along the board over 2.3 units, across it over 1.4 (a little stretched along the
+  // grain, as riven oak runs long and straight), its grain drifting slowly across the board as
+  // real grain runs out, so where the scan comes round again along a board it is elsewhere in it.
+  // The sides take their own projection.
+  vec2 along = topF > 0.5 ? vec2(P.x, P.y - BOARD_Z0[bi]) : abs(vDeskN.z) > abs(vDeskN.x) ? vec2(P.x, vDeskW.y) : vec2(P.y, vDeskW.y);
+  vec2 dUV = vec2(bUV.z * along.x / 2.3, bUV.w * (along.y + along.x * 0.045 * bUV.z) / 1.4) + bUV.xy;
+  vec3 dScan = texture2D(map, dUV).rgb;
+  vec3 dSoft = textureLod(map, dUV, 6.0).rgb;
+  // (clamped: no single dark mark stands out enough to be found twice)
+  float dGrain = clamp(dLum(dScan) / max(dLum(dSoft), 1e-4), 0.5, 1.6);
+  vec2 dMicroUV = vec2(along.x / 0.45, along.y / 0.16) + bUV.yx * 7.0;
+  #ifndef DESK_WEAK
+  float dMicro = clamp(dLum(texture2D(map, dMicroUV).rgb) / max(dLum(textureLod(map, dMicroUV, 4.0).rgb), 1e-4), 0.3, 2.0);
+  #else
+  float dMicro = 1.0;
+  #endif
+  // the oak: its own colour, a slow drift in tone along the grain, the scan's grain over it
+  float dDrift = dNoise(vec2(P.x * 2.6, P.y * 7.0) + float(bi) * 13.0) - 0.5;
+  // the growth rings: long bands ~0.014 apart along the board, wandering a little as real rings
+  // do, a narrow darker latewood in each (faded out where a pixel would span several)
+  float dRing = (P.y + 0.05 * dNoise(vec2(P.x * 1.1, P.y * 2.5) + float(bi) * 5.0) + 0.16 * dNoise(vec2(P.x * 0.35, P.y * 0.9) + float(bi) * 3.0)) * 72.0;
+  float dRf = fract(dRing);
+  float dLate = smoothstep(0.5, 0.72, dRf) * (1.0 - smoothstep(0.82, 1.0, dRf));
+  dLate *= (0.12 + 0.1 * dNoise(vec2(P.x * 0.9, floor(dRing) * 0.37))) * (1.0 - smoothstep(0.3, 0.7, fwidth(dRing))) * topF;
+  float dG = pow(dGrain, 0.6) * mix(1.0, dMicro, 0.25) * (1.0 - dLate);
+  // latewood deeper and warmer, earlywood a little paler: the grain reads as waxed oak, never grey
+  vec3 dCol = uOak * BOARD_TONE[bi] * (1.0 + 0.08 * dDrift) * dG * mix(vec3(1.05, 0.96, 0.86), vec3(1.0, 1.0, 0.96), smoothstep(0.75, 1.25, dG));
+  // roughness: satin wax over the untouched fields, worn duller where hands go
+  float dEdgeFront = smoothstep(1.49, 1.53, P.y) * (1.0 - smoothstep(1.3, 1.45, abs(P.x))) * smoothstep(0.1, 0.3, vDeskN.y);
+  float dField = max(max(1.0 - smoothstep(-1.05, -0.95, P.y), smoothstep(1.45, 1.6, abs(P.x))), 1.0 - smoothstep(0.5, 0.7, distance(P, vec2(${CANDLE.x.toFixed(2)}, ${CANDLE.z.toFixed(2)}))));
+  float dRough = mix(0.5, 0.43, dField);
+  dRough += (texture2D(roughnessMap, dUV).g - 0.72) * 0.12;
+  // pores: dark in the grain, matt
+  float dPore = smoothstep(0.82, 0.55, dMicro) * 0.7 + smoothstep(0.7, 0.45, dGrain) * 0.5;
+  dRough = mix(dRough, 0.9, clamp(dPore, 0.0, 1.0));
+  // the tilt of the wood's normal (world x, z), from the scan's normals
+  vec3 dN1 = texture2D(normalMap, dUV).xyz * 2.0 - 1.0;
+  vec2 dTilt = vec2(bUV.z * dN1.x, bUV.w * dN1.y) * 0.25;
+  #ifndef DESK_WEAK
+  vec3 dN2 = texture2D(normalMap, dMicroUV).xyz * 2.0 - 1.0;
+  dTilt += dN2.xy * 0.25;
+  // the ray flecks of quarter-sawn oak: pale dashes across the grain, in the wax only, so they
+  // gleam as the reflection passes (faded out where a pixel is larger than a fleck)
+  vec2 fc = vec2(P.x / 0.014, P.y / 0.034);
+  vec2 fi = floor(fc);
+  float fh = dHash(fi + float(bi) * 7.1);
+  vec2 ff = fract(fc) - vec2(0.2 + 0.6 * dHash(fi + 3.3), 0.5);
+  float fLen = 0.18 + 0.3 * fh;
+  float fw = length(fwidth(fc));
+  float dFleck = step(0.72, fh) * (1.0 - smoothstep(0.08, 0.08 + fw, abs(ff.x))) * (1.0 - smoothstep(fLen, fLen + fw, abs(ff.y))) * (1.0 - smoothstep(0.3, 0.8, fw));
+  dRough -= 0.04 * dFleck;
+  #endif
+  // the seams: a tight dark line, opening a little towards the ends, and a softened arris on each
+  // side that turns towards the seam (the one facing the candle catches a hair of its light)
+  float dSeamW = mix(0.0012, 0.0025, smoothstep(1.6, 2.3, abs(P.x)));
+  float dFz = max(fwidth(P.y), 1e-5);
+  float dSeam = 0.0;
+  for (int j = 0; j < 3; j++) {
+    float dz = P.y - DESK_J[j];
+    dSeam = max(dSeam, dLine(abs(dz), dSeamW, dFz));
+    float arris = 1.0 - smoothstep(0.0, 0.007, abs(dz));
+    dTilt.y -= sign(dz) * arris * arris * 0.6 * (1.0 - smoothstep(0.002, 0.004, dFz));
+  }
+  dSeam *= topF;
+  // the pegs: oak dowels through both ends of every board, darker end grain, standing a fraction proud
+  {
+    float b0 = BOARD_Z0[bi];
+    float b1 = bi == 3 ? 1.53 : DESK_J[bi];
+    float q = (b1 - b0) * 0.25;
+    float zc = (b0 + b1) * 0.5;
+    vec2 pd = P - vec2(sign(P.x) * ${DESK.pegX.toFixed(2)}, P.y < zc ? zc - q : zc + q);
+    float pr = length(pd);
+    if (pr < 0.03 && topF > 0.5) {
+      float fr = max(fwidth(pr), 1e-5);
+      float inside = 1.0 - smoothstep(0.0225 - fr, 0.0225 + fr, pr);
+      float rings = 0.9 + 0.1 * sin(pr * 950.0 + dNoise(P * 300.0) * 3.0);
+      dCol = mix(dCol, uOak * vec3(0.66, 0.62, 0.6) * rings, inside);
+      dRough = mix(dRough, 0.55, inside);
+      dSeam = max(dSeam, dLine(abs(pr - 0.0228), 0.0006, fr) * 0.8);
+      dTilt += pd / max(pr, 1e-4) * smoothstep(0.018, 0.0222, pr) * inside * 0.5; // the proud rim
+    }
+  }
+  dCol = mix(dCol, vec3(0.011, 0.0055, 0.0025), dSeam * 0.92); // #1c0f08, never black
+  // how much of the flame the wax gives back here: the grain cuts it into threads, pores and
+  // seams take it, and the dish hides the flame from the wood right round it
+  float dGleam = mix(0.3, 1.0, smoothstep(0.55, 1.05, dMicro)) * (1.0 - 0.8 * clamp(dPore, 0.0, 1.0)) * (1.0 - dSeam) * topF;
+  dGleam *= smoothstep(0.163, 0.176, distance(P, DESK_CANDLE));
+  dRough = mix(dRough, 0.9, dSeam);
+  dRough = mix(dRough, 0.35, dEdgeFront);
+  vec3 dNW = normalize(mix(vDeskN, normalize(vec3(dTilt.x, 1.0, dTilt.y)), topF));
+  diffuseColor.rgb = dCol;
+`;
+// The desk's material: MeshStandardMaterial with its colour, roughness and normal from DESK_MAP
+// and its light trimmed (see the head of this section). `weak`: no micro-grain or flecks.
+function deskMaterial(wood, weak) {
+  const uniforms = {
+    uOak: { value: new THREE.Color().setRGB(...DESK.oak, THREE.LinearSRGBColorSpace) },
+    uFill: { value: new THREE.Color().setRGB(...DESK.fill, THREE.LinearSRGBColorSpace) },
+    uEnvSpec: { value: DESK.env },
+    uFlame: { value: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z) },
+    uFlameI: { value: DESK.gleam },
+  };
+  const mat = new THREE.MeshStandardMaterial({ map: wood.map, normalMap: wood.normal, roughnessMap: wood.rough, envMapIntensity: 0.22 });
+  if (weak) mat.defines = { DESK_WEAK: "" };
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vDeskW;\nvarying vec3 vDeskN;")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvDeskW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvDeskN = normalize(mat3(modelMatrix) * objectNormal);");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\n${DESK_GLSL}`)
+      .replace("#include <map_fragment>", DESK_MAP)
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(dRough, 0.3, 0.95);")
+      .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(dNW, 0.0)).xyz);")
+      .replace(
+        "#include <lights_fragment_end>",
+        `#include <lights_fragment_end>
+        float dFall = 1.0 / (1.0 + dot(vDeskW.xz - DESK_CANDLE, vDeskW.xz - DESK_CANDLE) / (${DESK.reach.toFixed(2)} * ${DESK.reach.toFixed(2)}));
+        reflectedLight.directDiffuse *= dFall;
+        reflectedLight.indirectDiffuse *= uFill * mix(1.0, dFall, 0.6);
+        reflectedLight.indirectSpecular *= uEnvSpec;
+        reflectedLight.directSpecular *= 0.0;
+        // the flame in the wax: its own specular lobe, from where it burns
+        {
+          vec3 fL = (viewMatrix * vec4(uFlame, 1.0)).xyz - geometryPosition;
+          float fD2 = dot(fL, fL);
+          fL *= inversesqrt(fD2);
+          PhysicalMaterial fm = material;
+          fm.roughness = max(material.roughness, 0.36); // satin, never a mirror
+          vec3 fS = saturate(dot(geometryNormal, fL)) * BRDF_GGX(fL, geometryViewDir, geometryNormal, fm) * vec3(1.0, 0.74, 0.44) * (uFlameI / fD2) * dGleam;
+          reflectedLight.directSpecular += fS / (1.0 + fS * 0.9); // rolls off before it could clip
+        }`
+      );
+  };
+  mat.customProgramCacheKey = () => `desk-top-${weak ? "weak" : "full"}`;
+  return { mat, uniforms };
+}
+
 // ---------- under the desk top ----------
 // An apron (frieze) recessed behind the top's edges, with a long drawer at the front, its brass
 // escutcheon and pulls, and a bead under the top's lip; four turned legs down to the floor. Only a
@@ -1498,17 +1697,14 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
   scene.environmentIntensity = 0.32;
   scene.background = new THREE.Color(0x0b0604);
 
-  // desk: a worn, matte oak top with a rounded front edge that catches the light
+  // desk: four waxed oak boards with a rounded front edge that catches the light (see "the desk top")
   const wood = tex.wood;
   for (const t of [wood.map, wood.normal, wood.rough]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(2.1, 1.5);
     t.anisotropy = 8;
   }
-  const desk = new THREE.Mesh(
-    new RoundedBoxGeometry(4.6, 0.14, 3.3, 3, 0.025),
-    new THREE.MeshStandardMaterial({ map: wood.map, normalMap: wood.normal, normalScale: new THREE.Vector2(1.0, 1.0), roughnessMap: wood.rough, roughness: 1.15, color: 0xc0a48c, envMapIntensity: 0.22 })
-  );
+  const deskTop = deskMaterial(wood, weak);
+  const desk = new THREE.Mesh(new RoundedBoxGeometry(4.6, 0.14, 3.3, 3, 0.025), deskTop.mat);
   desk.position.set(0, -0.07, -0.12);
   desk.receiveShadow = true;
   scene.add(desk);
@@ -1592,6 +1788,14 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
   scene.add(dust.points);
 
   const room = { env, desk, key, glow, fill, moon, candle, dust, chamber, flamePos: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z) };
+  // the flame in the wax (see "the desk top"): it breathes with the candle (f: its flicker, light:
+  // the intro's share of it) and sways with the flame's tip, as the flame's own shader sways it
+  room.candleLight = (f, light, t) => {
+    deskTop.uniforms.uFlameI.value = DESK.gleam * f * light;
+    const y = 0.8;
+    const sway = (Math.sin(t * 7.3 + y * 3) * 0.03 + Math.sin(t * 2.3) * 0.02 + Math.sin(t * 13.1 + 1.7) * 0.007) * y * y;
+    deskTop.uniforms.uFlame.value.set(CANDLE.x + sway * 0.085, FLAME_Y, CANDLE.z);
+  };
   // a prop that came after the room was built: the objects to compile and add (null: none)
   room.place = (name, obj) => placeProp(name, obj, room.env);
   // a lost GL context given back: the environment map is a rendered texture (nothing to upload it

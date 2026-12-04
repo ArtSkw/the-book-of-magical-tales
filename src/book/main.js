@@ -2719,6 +2719,7 @@ function frame() {
   room.candle.core.material.opacity = 0.22 * f;
   room.candle.flameMat.uniforms.uTime.value = motion ? t : 0;
   room.candle.flameMat.uniforms.uPower.value = 1.12 * f;
+  room.candleLight(f, light, motion ? t : 0); // the flame's reflection in the desk's wax
   room.dust.mat.uniforms.uTime.value = motion ? t : 0;
   room.dust.mat.uniforms.uPx.value = adapt.dpr * window.innerHeight * 0.0036;
   room.chamber.update(t, light, motion); // the hearth, and the room coming up with the candle
@@ -2974,6 +2975,7 @@ if (Q.perf) {
     state,
     layout,
     camera,
+    room: () => room,
     busy,
     hits: () =>
       (cache.get(keyOf(state.tale, state.spread, "right"))?.hits || []).map((h) => ({

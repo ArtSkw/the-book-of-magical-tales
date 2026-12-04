@@ -9,6 +9,8 @@
 //       e.g. read-tablet:1366x1024:tale=dragon-bridge&spread=3&lang=en&still=1&t=3
 //       phone-open:390x844@2:tale=dragon-bridge&lang=en&introAt=0.5&gate=0
 //       (tier=high and dpr=2, the book's own resolution, are added unless the query sets them)
+//       PROBE='[[x,y,z],...]' also prints where those world points lie in each frame (image px);
+//       EVAL='js' runs in the page before each capture (with PROBE: window.__book.room() is the room)
 //   node prototypes/capture.mjs load <url> [runs=5]
 //       a tablet on a fast 4G line (9 Mbit/s down, 1.5 up, 165 ms) with the CPU slowed 4x, cache
 //       off, a fresh profile each run: ms to performance.mark("book-ready") and the bytes that
@@ -114,6 +116,7 @@ async function sizedPage(w, h, dpr, extra = []) {
 }
 
 async function shots(base, out, specs) {
+  const probe = process.env.PROBE;
   for (const spec of specs) {
     const [name, size, ...rest] = spec.split(":");
     const [dims, cssDpr = "1"] = size.split("@");
@@ -122,16 +125,27 @@ async function shots(base, out, specs) {
     const q = new URLSearchParams(rest.join(":"));
     if (!q.has("tier")) q.set("tier", "high");
     if (!q.has("dpr")) q.set("dpr", "2");
+    if (probe) q.set("perf", "1"); // for window.__book.camera
     const { chrome, page } = await sizedPage(w, h, dpr);
     try {
       await page.send("Page.navigate", { url: `${base}?${q}` });
       const ok = await waitFor(page, "document.getElementById('veil')?.hidden === true", 60000);
       if (!ok) console.warn(`${name}: the veil never went`);
       await sleep(Number(process.env.SETTLE || 2500)); // late props, pictures, the hearth's mask
+      if (probe) await page.evaluate("document.head.insertAdjacentHTML('beforeend', '<style>#perf{display:none!important}</style>')");
+      if (process.env.EVAL) {
+        await page.evaluate(process.env.EVAL);
+        await sleep(400);
+      }
       const { data } = await page.send("Page.captureScreenshot", { format: "png" });
       writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));
       const [iw, ih, gpu] = await page.evaluate("(() => { const c = document.querySelector('canvas'); const g = c && c.getContext('webgl2'); const e = g && g.getExtension('WEBGL_debug_renderer_info'); return [innerWidth, innerHeight, e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : '?']; })()");
       console.log(`${name}.png ${iw}x${ih}@${dpr}, book at dpr ${q.get("dpr")} (${gpu})`);
+      // where the PROBE's world points (JSON [[x, y, z], ...]) lie in the frame, in image px
+      if (probe) {
+        const px = await page.evaluate(`(() => { const c = window.__book.camera; c.updateMatrixWorld(); return ${probe}.map(([x, y, z]) => { const v = c.position.clone().set(x, y, z).project(c); return [Math.round(((v.x + 1) / 2) * innerWidth * ${dpr}), Math.round(((1 - v.y) / 2) * innerHeight * ${dpr})]; }); })()`);
+        console.log(`probe ${name} ${JSON.stringify(px)}`);
+      }
       await page.close();
     } finally {
       await chrome.close();
