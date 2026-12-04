@@ -21,9 +21,11 @@ this project (generated or baked by script). Textures and models: about 5.2 MB; 
 | `models/chest.glb` | Poly Haven "Treasure Chest": https://polyhaven.com/a/treasure_chest (1k glTF) | Rico Cilliers (Poly Haven) | CC0 1.0 | gltf-transform `optimize` (512 px WebP, quantised, simplified to ~12 % of the triangles) |
 | `models/goblet.glb` | Poly Haven "Brass Goblets": https://polyhaven.com/a/brass_goblets (1k glTF) | Tina (Poly Haven) | CC0 1.0 | kept only `brass_goblet_01`, then gltf-transform `optimize` (512 px WebP, quantised) |
 | `models/apple.glb` | Poly Haven "Food Apple 01": https://polyhaven.com/a/food_apple_01 (1k glTF) | Oliver Harries (Poly Haven) | CC0 1.0 | gltf-transform `optimize` (512 px WebP, quantised) |
+| `models/hd/chest.glb`, `hd/brass_vase.glb`, `hd/goblet.glb`, `hd/apple.glb` | the same four Poly Haven assets (1k glTF) | as above | CC0 1.0 | full detail, fetched after the book opens: `prototypes/book/tools/props_hd.sh` (gltf-transform 4.5.1 `optimize`, no simplification, meshopt, 1024 px WebP; the goblet keeps only `brass_goblet_01`) |
 
 Downloaded through the public Poly Haven API (`https://api.polyhaven.com/files/<id>`) and from
-ambientCG (`https://ambientcg.com/get?file=<id>_1K-JPG.zip`) on 2026-10-19.
+ambientCG (`https://ambientcg.com/get?file=<id>_1K-JPG.zip`) on 2026-10-19; the `hd/` models on
+2026-12-04.
 Licenses: https://polyhaven.com/license and https://docs.ambientcg.com/license/ (all CC0).
 
 Note: the optimised `.glb` files use `KHR_mesh_quantization` and `EXT_texture_webp`; three.js
