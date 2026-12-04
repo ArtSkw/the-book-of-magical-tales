@@ -7,7 +7,6 @@ jobs = [
     # (source, dest, size, quality, mode)
     ("ph_tex/wood_table_worn_diff_2k.jpg", "desk_diff.webp", 2048, 76, "RGB"),
     ("ph_tex/wood_table_worn_nor_gl_1k.jpg", "desk_nor.webp", 1024, 82, "RGB"),
-    ("ph_tex/wood_table_worn_rough_1k.jpg", "desk_rough.webp", 512, 80, "L"),
     ("ph_tex/brown_leather_albedo_1k.jpg", "leather_diff.webp", 1024, 80, "RGB"),
     ("ph_tex/brown_leather_nor_gl_1k.jpg", "leather_nor.webp", 1024, 82, "RGB"),
     ("ph_tex/brown_leather_rough_1k.jpg", "leather_rough.webp", 512, 80, "L"),

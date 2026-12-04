@@ -11,7 +11,6 @@ this project (generated or baked by script). Textures and models: about 5.2 MB; 
 | --- | --- | --- | --- | --- |
 | `textures/desk_diff.webp` (2048²) | Poly Haven "Wood Table Worn": https://polyhaven.com/a/wood_table_worn (`wood_table_worn_diff_2k.jpg`) | Dimitrios Savva, Rico Cilliers (Poly Haven) | CC0 1.0 | re-encoded to WebP q76 |
 | `textures/desk_nor.webp` (1024²) | same asset, `wood_table_worn_nor_gl_1k.jpg` | Dimitrios Savva, Rico Cilliers | CC0 1.0 | WebP q82 |
-| `textures/desk_rough.webp` (512²) | same asset, `wood_table_worn_rough_1k.jpg` | Dimitrios Savva, Rico Cilliers | CC0 1.0 | downscaled, WebP |
 | `textures/leather_diff.webp` (1024²) | Poly Haven "Brown Leather": https://polyhaven.com/a/brown_leather (`brown_leather_albedo_1k.jpg`) | Rob Tuytel (Poly Haven) | CC0 1.0 | WebP q80 |
 | `textures/leather_nor.webp` (1024²) | same asset, `brown_leather_nor_gl_1k.jpg` | Rob Tuytel | CC0 1.0 | WebP q82 |
 | `textures/leather_rough.webp` (512²) | same asset, `brown_leather_rough_1k.jpg` | Rob Tuytel | CC0 1.0 | downscaled, WebP |
