@@ -741,6 +741,10 @@ const DESK = {
   reach: 1.4, // the candle's light on the wood falls to half at this distance (see deskMaterial)
   env: 0.15, // the room's reflection in the wax, of what the material would take: a breath of it
   gleam: 0.4, // the flame's brightness in the wax (see "the flame in the wax")
+  // the butterfly key over the shrinkage split (§3 mark 11), slid along x from (-1.38, 1.08) into
+  // the tablet's opening frame; the split runs 0.62 of its length to the left of it, 0.38 to the right
+  mend: [-0.42, 1.08],
+  chest: { x: 1.9, z: -1.3, rot: -0.35, hx: 0.262, hz: 0.149 }, // its footprint, for the dust in its lee
 };
 const DESK_GLSL = /* glsl */ `
 varying vec3 vDeskW;
@@ -771,6 +775,143 @@ const vec3 BOARD_TONE[4] = vec3[4](vec3(0.95, 0.94, 0.93), vec3(1.03, 1.03, 1.0)
 const float BOARD_Z0[4] = float[4](-1.77, -1.2, -0.14, 0.96);
 const vec2 DESK_CANDLE = vec2(${CANDLE.x.toFixed(2)}, ${CANDLE.z.toFixed(2)});
 const float DESK_J[3] = float[3](${DESK.joints.map((z) => z.toFixed(2)).join(", ")});
+`;
+// The desk's history (docs/pilot/DESK_ART_DIRECTION.md §3, marks 2-6 and 8-12; the wax drips
+// are geometry, makeWaxDrops, and the ink in the runner is a decal, see createRoom). Crisp marks are
+// drawn analytically, as wide as the pixel covers them, so they stay sharp at any distance; each is
+// only worked out near its place. Worn wax is paler, yellower and duller; scratches are in the wax
+// only (roughness and normal), so they show only where the flame's reflection passes.
+const DESK_HISTORY = /* glsl */ `
+  {
+    float px = max(length(fwidth(P)), 1e-5); // a pixel, in desk units
+    vec2 cP = P - DESK_CANDLE;
+    float cR = length(cP);
+    // 2: an old wax spot scraped off: a pale matt disc, one clean edge where the knife went
+    {
+      vec2 q = cP - vec2(-0.05, 0.27);
+      float r = length(q);
+      if (r < 0.04) {
+        float m = 1.0 - smoothstep(0.017, 0.027, r + 0.004 * (dNoise(q * 260.0) - 0.5));
+        m *= 1.0 - smoothstep(-px, px, dot(q, vec2(0.8, -0.6)) - 0.013);
+        dCol = mix(dCol, mix(dCol, vec3(dLum(dCol)), 0.2) * 1.3, m);
+        dRough = mix(dRough, 0.66, m);
+      }
+    }
+    // 3: arcs where the dish has been turned, on the book's side, hair-fine
+    if (cR > 0.15 && cR < 0.21) {
+      float a = atan(cP.y, cP.x);
+      float sc = dLine(abs(cR - 0.168), 0.0004, px) * smoothstep(0.05, 0.15, a) * (1.0 - smoothstep(0.95, 1.05, a));
+      sc = max(sc, dLine(abs(cR - 0.181), 0.0003, px) * smoothstep(0.3, 0.4, a) * (1.0 - smoothstep(1.35, 1.45, a)));
+      sc = max(sc, dLine(abs(cR - 0.196), 0.0004, px) * smoothstep(-0.25, -0.15, a) * (1.0 - smoothstep(0.55, 0.65, a)));
+      dRough = mix(dRough, 0.75, sc);
+      dTilt += cP / cR * sc * 0.5;
+    }
+    // 4: two cup rings, overlapping, beside the goblet: pale and dull, a third of each missing
+    if (abs(P.x - 1.39) < 0.11 && abs(P.y + 0.585) < 0.11) {
+      vec2 q1 = P - vec2(1.36, -0.62);
+      vec2 q2 = P - vec2(1.42, -0.55);
+      float w1 = 0.004 * (0.75 + 0.5 * dNoise(q1 * 60.0));
+      float w2 = 0.004 * (0.75 + 0.5 * dNoise(q2 * 60.0 + 4.0));
+      float ring = dLine(abs(length(q1) - 0.065), w1, px) * (1.0 - smoothstep(0.35, 0.65, dot(normalize(q1), vec2(-0.5, 0.87))));
+      ring = max(ring, dLine(abs(length(q2) - 0.065), w2, px) * (1.0 - smoothstep(0.35, 0.65, dot(normalize(q2), vec2(0.9, -0.44)))) * 0.85);
+      dCol *= mix(vec3(1.0), vec3(1.14, 1.12, 1.06), ring);
+      dRough = mix(dRough, 0.66, ring);
+    }
+    // 5 and 6: ink flicked from the pen past the runner's edge, five dots and one blot with a
+    // thumb's smudge: iron-gall brown-black, crisp, a faint sheen, the blot darkest at its rim
+    if (P.x > 1.19 && P.x < 1.6 && P.y > 0.39 && P.y < 0.54) {
+      float ink = 0.0;
+      ink = max(ink, 1.0 - smoothstep(0.006 - px, 0.006 + px, length(P - vec2(1.22, 0.42))));
+      ink = max(ink, 1.0 - smoothstep(0.0045 - px, 0.0045 + px, length(P - vec2(1.27, 0.447))));
+      ink = max(ink, 1.0 - smoothstep(0.0035 - px, 0.0035 + px, length(P - vec2(1.315, 0.465))));
+      ink = max(ink, 1.0 - smoothstep(0.003 - px, 0.003 + px, length(P - vec2(1.37, 0.497))));
+      ink = max(ink, 1.0 - smoothstep(0.002 - px, 0.002 + px, length(P - vec2(1.42, 0.52))));
+      vec2 q = P - vec2(1.52, 0.46);
+      float rb = length(q) + 0.0018 * sin(atan(q.y, q.x) * 5.0 + 1.3);
+      float blot = 1.0 - smoothstep(0.0175 - px, 0.0175 + px, rb);
+      float rim = smoothstep(0.01, 0.017, rb);
+      float sx = clamp(q.x / 0.06, 0.0, 1.0);
+      float smudge = step(0.0, q.x) * (1.0 - smoothstep(0.012 * (1.0 - 0.5 * sx) - px, 0.012 * (1.0 - 0.5 * sx) + 0.003, abs(q.y - 0.005 * sx))) * (1.0 - sx) * 0.6;
+      vec3 inkCol = vec3(0.012, 0.0075, 0.0055);
+      dCol = mix(dCol, inkCol * 3.0, smudge * (1.0 - blot));
+      dCol = mix(dCol, inkCol * mix(1.7, 1.0, rim), max(ink, blot));
+      dRough = mix(dRough, 0.32, max(ink, blot));
+      dPore *= 1.0 - max(ink, blot);
+    }
+    // 8: where forearms rest at the reading edge: two soft lobes, the wax worn paler and duller
+    if (P.y > 0.95) {
+      vec2 q = vec2(abs(P.x) - 0.7, P.y - 1.25) / vec2(0.25, 0.15);
+      float lobe = (1.0 - smoothstep(0.5, 1.05, length(q) + 0.15 * (dNoise(P * 8.0) - 0.5))) * (1.0 - smoothstep(1.25, 1.35, abs(P.x)));
+      dCol *= mix(vec3(1.0), vec3(1.1, 1.085, 1.0), lobe);
+      dRough = mix(dRough, 0.65, lobe);
+    }
+    // 9: where the book is pulled close: five fine strokes along z, in the wax only
+    if (P.y > 0.79 && P.y < 1.16 && abs(P.x) < 0.92) {
+      float st = 0.0;
+      st = max(st, dLine(abs(P.x + 0.78 + (P.y - 0.97) * 0.04), 0.0004, px) * step(0.82, P.y) * step(P.y, 1.12));
+      st = max(st, dLine(abs(P.x + 0.21 - (P.y - 0.95) * 0.06), 0.0003, px) * step(0.84, P.y) * step(P.y, 1.06));
+      st = max(st, dLine(abs(P.x - 0.12 + (P.y - 0.97) * 0.03), 0.0004, px) * step(0.8, P.y) * step(P.y, 1.15));
+      st = max(st, dLine(abs(P.x - 0.47 - (P.y - 0.97) * 0.07), 0.0003, px) * step(0.86, P.y) * step(P.y, 1.08));
+      st = max(st, dLine(abs(P.x - 0.83 + (P.y - 0.95) * 0.05), 0.0004, px) * step(0.81, P.y) * step(P.y, 1.1));
+      dRough = mix(dRough, 0.72, st);
+      dTilt.x += st * 0.5;
+    }
+    // 10: a small scorch from a candle that once tipped: a teardrop of dark umber, a soft halo,
+    // its round end where the flame lay
+    {
+      vec2 q = P - vec2(-1.36, -0.56);
+      if (dot(q, q) < 0.01) {
+        vec2 ax = vec2(-0.447, 0.894); // along the candle that fell
+        float u = dot(q, ax);
+        float v = dot(q, vec2(-ax.y, ax.x));
+        float n = length(vec2(u / 0.04, v / (0.025 * mix(0.3, 1.0, smoothstep(-0.045, 0.012, u)))));
+        n += 0.12 * (dNoise(q * 140.0) - 0.5);
+        float burn = 1.0 - smoothstep(0.55, 1.0, n);
+        float halo = 1.0 - smoothstep(0.8, 1.8, n);
+        dCol *= mix(1.0, 0.72, halo);
+        dCol = mix(dCol, uOak * vec3(0.17, 0.11, 0.07), burn);
+        dRough = mix(dRough, 0.72, burn);
+      }
+    }
+    // 11: a shrinkage split, mended with a butterfly key of darker oak, its grain across the board's
+    {
+      vec2 q = P - vec2(${DESK.mend[0].toFixed(2)}, ${DESK.mend[1].toFixed(2)});
+      if (q.x > -0.63 && q.x < 0.39 && abs(q.y) < 0.07) {
+        // the key: a bow tie 0.11 long across the split, 0.05 wide at its ends, 0.024 at the waist
+        float hw = mix(0.012, 0.025, abs(q.y) / 0.055);
+        float kd = max(abs(q.y) - 0.055, (abs(q.x) - hw) * 0.97);
+        float key = 1.0 - smoothstep(-px, px, kd);
+        // the split: a hairline crack, widest near the key, closing at its ends
+        float sx = q.x < 0.0 ? -q.x / 0.62 : q.x / 0.38;
+        float sw = 0.0011 * (1.0 - smoothstep(0.55, 1.0, sx));
+        float split = dLine(abs(q.y - 0.0016 * sin(q.x * 23.0) - 0.0008 * sin(q.x * 71.0)), sw, px) * (1.0 - key);
+        dSeam = max(dSeam, split * topF);
+        if (key > 0.0) {
+          vec2 kUV = vec2(q.y / 0.32, q.x / 0.12) + vec2(0.31, 0.57);
+          float kG = clamp(dLum(texture2D(map, kUV).rgb) / max(dLum(textureLod(map, kUV, 5.0).rgb), 1e-4), 0.55, 1.5);
+          dCol = mix(dCol, uOak * vec3(0.7, 0.64, 0.58) * pow(kG, 0.7), key);
+          dRough = mix(dRough, 0.46, key);
+          dPore *= 1.0 - key;
+        }
+        dSeam = max(dSeam, dLine(abs(kd), 0.0005, px) * 0.75);
+      }
+    }
+    // 12: dust where no hand or sleeve goes: in the chest's lee, behind and to its right, and
+    // along the back edge; a touch greyer, matt
+    {
+      vec2 q = P - vec2(${DESK.chest.x.toFixed(2)}, ${DESK.chest.z.toFixed(2)});
+      float c = cos(${DESK.chest.rot.toFixed(2)});
+      float s = sin(${DESK.chest.rot.toFixed(2)});
+      vec2 l = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+      vec2 e = abs(l) - vec2(${DESK.chest.hx.toFixed(3)}, ${DESK.chest.hz.toFixed(3)});
+      float bd = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0);
+      float lee = max(smoothstep(-0.05, 0.05, -l.y - 0.08), smoothstep(-0.05, 0.05, l.x - 0.18));
+      float dust = (1.0 - smoothstep(0.04, 0.09, bd + 0.02 * (dNoise(P * 30.0) - 0.5))) * lee;
+      dust = max(dust, (1.0 - smoothstep(-1.74, -1.66, P.y)) * topF);
+      dCol = mix(dCol, vec3(dLum(dCol)), 0.1 * dust) * (1.0 + 0.03 * dust);
+      dRough = mix(dRough, 0.8, dust);
+    }
+  }
 `;
 // the desk's colour, roughness and normal, computed once for the lighting that follows
 const DESK_MAP = /* glsl */ `
@@ -811,7 +952,7 @@ const DESK_MAP = /* glsl */ `
   float dRough = mix(0.5, 0.43, dField);
   dRough += (texture2D(roughnessMap, dUV).g - 0.72) * 0.12;
   // pores: dark in the grain, matt
-  float dPore = smoothstep(0.82, 0.55, dMicro) * 0.7 + smoothstep(0.7, 0.45, dGrain) * 0.5;
+  float dPore = (1.0 - smoothstep(0.55, 0.82, dMicro)) * 0.7 + (1.0 - smoothstep(0.45, 0.7, dGrain)) * 0.5;
   dRough = mix(dRough, 0.9, clamp(dPore, 0.0, 1.0));
   // the tilt of the wood's normal (world x, z), from the scan's normals
   vec3 dN1 = texture2D(normalMap, dUV).xyz * 2.0 - 1.0;
@@ -860,6 +1001,8 @@ const DESK_MAP = /* glsl */ `
       dTilt += pd / max(pr, 1e-4) * smoothstep(0.018, 0.0222, pr) * inside * 0.5; // the proud rim
     }
   }
+  // the desk's history (§3): few marks, each with a cause, each where its cause was (see below)
+  ${DESK_HISTORY}
   dCol = mix(dCol, vec3(0.011, 0.0055, 0.0025), dSeam * 0.92); // #1c0f08, never black
   // how much of the flame the wax gives back here: the grain cuts it into threads, pores and
   // seams take it, and the dish hides the flame from the wood right round it
@@ -914,6 +1057,35 @@ function deskMaterial(wood, weak) {
   };
   mat.customProgramCacheKey = () => `desk-top-${weak ? "weak" : "full"}`;
   return { mat, uniforms };
+}
+
+// History mark 1: three drops of wax on the wood, on the book's side of the dish, real domed wax
+// (the candle's colour, a satin skin, the faintest warmth of the flame in it): each a flattened
+// dome with a wandering outline.
+function makeWaxDrops() {
+  // thin wax takes some of the wood's colour through it: the candle's wax, a shade deeper
+  const mat = new THREE.MeshStandardMaterial({ color: 0x9c7c56, roughness: 0.3, emissive: 0xff9a40, emissiveIntensity: 0.03 });
+  const group = new THREE.Group();
+  for (const [dx, dz, r, seed] of [
+    [0.21, 0.06, 0.0175, 0.6],
+    [0.26, -0.03, 0.012, 2.1],
+    [0.19, 0.15, 0.01, 4.0],
+  ]) {
+    const g = new THREE.SphereGeometry(1, 40, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.atan2(p.getZ(i), p.getX(i));
+      const k = r * (1 + 0.13 * Math.sin(a * 3 + seed) + 0.07 * Math.sin(a * 5 + seed * 2.3));
+      p.setXYZ(i, p.getX(i) * k, p.getY(i) * 0.004, p.getZ(i) * k * 0.88);
+    }
+    g.computeVertexNormals();
+    const drop = new THREE.Mesh(g, mat);
+    drop.position.set(CANDLE.x + dx, 0, CANDLE.z + dz);
+    drop.rotation.y = seed;
+    drop.receiveShadow = true;
+    group.add(drop);
+  }
+  return group;
 }
 
 // ---------- shadows that radiate from the flame ----------
@@ -1907,6 +2079,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
 
   const candle = makeCandle(env, tex);
   scene.add(candle.group, candle.flame, candle.halo, candle.core, candle.pool);
+  scene.add(makeWaxDrops());
 
   const runner = makeRunner(tex);
   runner.position.set(-0.1, 0, 0.02);
@@ -1961,8 +2134,10 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
   shade({ x: DISH + 0.025, z: 0, hx: 0.05, hz: 0.05, near: 0.012, far: 0.014, core: 0.32 }, CANDLE, candle.group.rotation.y);
   // the runner: a soft line along both long edges and under the fringe
   deskShadows.add({ x: runner.position.x, z: runner.position.z, hx: 1.85 + 0.06, hz: 0.31, r: 0.004, rot: runner.rotation.y, near: 0.012, far: 0.012, core: 0.35 });
-  // the inkwell on the cloth
+  // the inkwell on the cloth, and two drops of its ink soaked into the weave beside it (§3 mark 7)
   shade({ x: 0, z: 0, hx: 0.098, hz: 0.098, h: 0.115, near: 0.012, far: 0.015, surface: "cloth" }, WELL);
+  deskShadows.add({ x: 1.27, z: 0.27, hx: 0.0025, hz: 0.0025, near: 0.0035, far: 0.0035, core: 0.8, surface: "cloth" });
+  deskShadows.add({ x: 1.1, z: 0.285, hx: 0.002, hz: 0.002, near: 0.003, far: 0.003, core: 0.75, surface: "cloth" });
   // the key lies in the cloth: its bow, its shank, its bit
   shade({ x: 0, z: 0, hx: 0.043, hz: 0.043, h: 0.018, near: 0.006, far: 0.006, surface: "cloth" }, key3.position, key3.rotation.y);
   shade({ x: 0.12, z: 0, hx: 0.085, hz: 0.008, r: 0.006, h: 0.015, near: 0.006, far: 0.006, surface: "cloth" }, key3.position, key3.rotation.y);
