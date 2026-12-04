@@ -718,27 +718,28 @@ function makeDust(count = 170) {
 }
 
 // ---------- the desk top ----------
-// European oak, a century and a half in use, waxed and darkened by smoke and hands to a brown oak
-// (docs/pilot/DESK_ART_DIRECTION.md §3): four boards along x, wide in the middle, with tight
+// European oak, a century and a half in use, waxed and darkened by smoke and hands to the warm,
+// dark red-brown of the desk before this work (docs/pilot/DESK_ART_DIRECTION.md §3, and the
+// author's change in docs/DECISIONS.md): four boards along x, wide in the middle, with tight
 // hand-planed seams, pegged at both ends. All of it is the desk's own shader over the one scan
 // (textures/desk_*), so it costs no download:
 // - each board takes its own region of the scan (two of them mirrored) and its own tone, so no
 //   figure repeats on the desk;
 // - the scan's colour is not used, only its grain: its detail over its own blurred self (a high
-//   mip) is laid over the oak's colour, so its red and its half-unit blotches are gone and the
-//   wood takes the hue it should have under the candle; the same scan, small, is the micro-grain
-//   (pores in the colour, the normal and the roughness) that keeps it sharp up close;
+//   mip) is laid over one even colour (the scan's own mean, a shade less saturated), so its
+//   half-unit blotches are gone; the same scan, small, is the micro-grain (pores in the colour,
+//   the normal and the roughness) that keeps it sharp up close;
 // - the wax is satin, rougher where hands wear it, burnished on the front arris, dull in the
 //   dust at the back; pores and seams break the gleam into threads;
-// - the room's fill reaches the wood at DESK.fill of its strength, so the candle's falloff reads;
 // - the only gloss is the flame's own reflection (see "the flame in the wax"): the key, the
 //   glow and the moon light the wood but leave no highlight of their own on it.
 const DESK = {
   joints: [-1.2, -0.14, 0.96], // the seams between the four boards (z)
   pegX: 2.12,
-  oak: [0.24, 0.193, 0.13], // the wax-darkened oak, linear (tuned against §3's rendered colours)
-  fill: [0.6, 0.52, 0.42], // the room's fill on the wood: weaker, and warmer, as candlelight bounced off oak and plaster is
-  reach: 1.4, // the candle's light on the wood falls to half at this distance (see deskMaterial)
+  // the wood's colour, linear: the scan's own mean colour a shade less red, matched to the old
+  // desk's frames point by point
+  oak: [0.078, 0.034, 0.018],
+  scan: [0.0878, 0.0291, 0.0076], // the scan's mean colour (textures/desk_diff), linear
   env: 0.15, // the room's reflection in the wax, of what the material would take: a breath of it
   gleam: 0.4, // the flame's brightness in the wax (see "the flame in the wax")
   // the butterfly key over the shrinkage split (§3 mark 11), slid along x from (-1.38, 1.08) into
@@ -750,7 +751,6 @@ const DESK_GLSL = /* glsl */ `
 varying vec3 vDeskW;
 varying vec3 vDeskN;
 uniform vec3 uOak;
-uniform vec3 uFill;
 uniform float uEnvSpec;
 uniform vec3 uFlame;   // the flame's heart, world (swaying with its tip)
 uniform float uFlameI; // its brightness in the wax (flicker and the intro's light in it)
@@ -791,10 +791,10 @@ const DESK_HISTORY = /* glsl */ `
       vec2 q = cP - vec2(-0.05, 0.27);
       float r = length(q);
       if (r < 0.04) {
-        float m = 1.0 - smoothstep(0.017, 0.027, r + 0.004 * (dNoise(q * 260.0) - 0.5));
-        m *= 1.0 - smoothstep(-px, px, dot(q, vec2(0.8, -0.6)) - 0.013);
-        dCol = mix(dCol, mix(dCol, vec3(dLum(dCol)), 0.2) * 1.3, m);
-        dRough = mix(dRough, 0.66, m);
+        float m = 1.0 - smoothstep(0.012, 0.028, r + 0.004 * (dNoise(q * 260.0) - 0.5));
+        m *= 1.0 - smoothstep(-0.002, 0.002, dot(q, vec2(0.8, -0.6)) - 0.013);
+        dCol = mix(dCol, mix(dCol, vec3(dLum(dCol)), 0.1) * 1.24, m);
+        dRough = mix(dRough, 0.6, m);
       }
     }
     // 3: arcs where the dish has been turned, on the book's side, hair-fine
@@ -807,9 +807,10 @@ const DESK_HISTORY = /* glsl */ `
       dTilt += cP / cR * sc * 0.5;
     }
     // 4: two cup rings, overlapping, beside the goblet: pale and dull, a third of each missing
-    if (abs(P.x - 1.39) < 0.11 && abs(P.y + 0.585) < 0.11) {
-      vec2 q1 = P - vec2(1.36, -0.62);
-      vec2 q2 = P - vec2(1.42, -0.55);
+    if (abs(P.x - 1.49) < 0.11 && abs(P.y + 0.585) < 0.11) {
+      // (0.1 to +x of the spec's place, so the quill does not hide them in the opening frame)
+      vec2 q1 = P - vec2(1.46, -0.62);
+      vec2 q2 = P - vec2(1.52, -0.55);
       float w1 = 0.004 * (0.75 + 0.5 * dNoise(q1 * 60.0));
       float w2 = 0.004 * (0.75 + 0.5 * dNoise(q2 * 60.0 + 4.0));
       float ring = dLine(abs(length(q1) - 0.065), w1, px) * (1.0 - smoothstep(0.35, 0.65, dot(normalize(q1), vec2(-0.5, 0.87))));
@@ -869,11 +870,11 @@ const DESK_HISTORY = /* glsl */ `
         float v = dot(q, vec2(-ax.y, ax.x));
         float n = length(vec2(u / 0.04, v / (0.025 * mix(0.3, 1.0, smoothstep(-0.045, 0.012, u)))));
         n += 0.12 * (dNoise(q * 140.0) - 0.5);
-        float burn = 1.0 - smoothstep(0.55, 1.0, n);
-        float halo = 1.0 - smoothstep(0.8, 1.8, n);
-        dCol *= mix(1.0, 0.72, halo);
-        dCol = mix(dCol, uOak * vec3(0.17, 0.11, 0.07), burn);
-        dRough = mix(dRough, 0.72, burn);
+        float burn = 1.0 - smoothstep(0.2, 1.1, n);
+        float halo = 1.0 - smoothstep(0.6, 2.0, n);
+        dCol *= mix(1.0, 0.82, halo);
+        dCol = mix(dCol, uOak * vec3(0.42, 0.34, 0.3), burn * 0.75);
+        dRough = mix(dRough, 0.66, burn);
       }
     }
     // 11: a shrinkage split, mended with a butterfly key of darker oak, its grain across the board's
@@ -1025,7 +1026,6 @@ const DESK_MAP = /* glsl */ `
 function deskMaterial(wood, weak) {
   const uniforms = {
     uOak: { value: new THREE.Color().setRGB(...DESK.oak, THREE.LinearSRGBColorSpace) },
-    uFill: { value: new THREE.Color().setRGB(...DESK.fill, THREE.LinearSRGBColorSpace) },
     uEnvSpec: { value: DESK.env },
     uFlame: { value: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z) },
     uFlameI: { value: DESK.gleam },
@@ -1045,9 +1045,6 @@ function deskMaterial(wood, weak) {
       .replace(
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
-        float dFall = 1.0 / (1.0 + dot(vDeskW.xz - DESK_CANDLE, vDeskW.xz - DESK_CANDLE) / (${DESK.reach.toFixed(2)} * ${DESK.reach.toFixed(2)}));
-        reflectedLight.directDiffuse *= dFall * vec3(0.88, 1.0, 1.16); // the candle's orange on oak, held at the spec's pool (§3)
-        reflectedLight.indirectDiffuse *= uFill * mix(1.0, dFall, 0.6);
         reflectedLight.indirectSpecular *= uEnvSpec;
         reflectedLight.directSpecular *= 0.0;
         // the flame in the wax: its own specular lobe, from where it burns
@@ -1070,8 +1067,8 @@ function deskMaterial(wood, weak) {
 // (the candle's colour, a satin skin, the faintest warmth of the flame in it): each a flattened
 // dome with a wandering outline.
 function makeWaxDrops() {
-  // thin wax takes some of the wood's colour through it: the candle's wax, a shade deeper
-  const mat = new THREE.MeshStandardMaterial({ color: 0x9c7c56, roughness: 0.3, emissive: 0xff9a40, emissiveIntensity: 0.03 });
+  // thin wax takes the dark wood's colour through it: the candle's wax, much deeper
+  const mat = new THREE.MeshStandardMaterial({ color: 0x6e4428, roughness: 0.3, emissive: 0xff9a40, emissiveIntensity: 0.03 });
   const group = new THREE.Group();
   for (const [dx, dz, r, seed] of [
     [0.21, 0.06, 0.0175, 0.6],
@@ -1284,7 +1281,9 @@ function makeDeskBase(wood, env, tex, top) {
       t.needsUpdate = true;
       o[k] = t;
     }
-    return indirectOnly(new THREE.MeshStandardMaterial({ map: o.map, normalMap: o.normal, roughness: 0.8, color: 0x9c8270, envMapIntensity: 0.3 }));
+    // the top's oak: the scan's colour turned to DESK.oak, as dark as the apron always was
+    const color = new THREE.Color().setRGB(...DESK.oak.map((c, i) => (c / DESK.scan[i]) * 0.26), THREE.LinearSRGBColorSpace);
+    return indirectOnly(new THREE.MeshStandardMaterial({ map: o.map, normalMap: o.normal, roughness: 0.8, color, envMapIntensity: 0.3 }));
   };
   const IN = 0.08; // the apron stands this far in from the top's edges
   const AH = 0.36; // its height under the top
