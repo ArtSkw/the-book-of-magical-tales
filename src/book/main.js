@@ -2894,9 +2894,13 @@ function propsHD(delay = 1500) {
 async function init() {
   resize();
   loaded = await loadAll();
+  const propsIn = propsWithin(loaded.props, PROP_WAIT); // their clock starts now
+  // the room meanwhile (it does not need them)
+  room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, parchmentImg: loaded.parchment, shadowSize: LOW ? 1024 : 2048, weak: LOW });
+  room.base = { key: room.key.intensity, glow: room.glow.intensity };
   // (no await from here until the book's first pages are drawn: a resize or a font arriving
   // meanwhile would find a book with no pages yet)
-  const props = await propsWithin(loaded.props, PROP_WAIT);
+  const props = await propsIn;
   artist = createPageArtist({ parchment: loaded.parchment, grain: makeGrain(256), images: loaded.images });
   book = createBook({ tex: loaded.book });
   scene.add(book.root);
@@ -2904,8 +2908,8 @@ async function init() {
   closeArt(loaded.book.cover); // baked: its pixels go (retitleCover decodes it again)
   ribbons = createRibbons({ tales, book });
   book.root.add(ribbons.group);
-  room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, parchmentImg: loaded.parchment, props, shadowSize: LOW ? 1024 : 2048, weak: LOW });
-  room.base = { key: room.key.intensity, glow: room.glow.intensity };
+  room.mirror(book.root);
+  for (const [name, obj] of Object.entries(props)) if (obj) scene.add(...(room.place(name, obj) ?? []));
   for (const [name, p] of Object.entries(loaded.props)) if (!(name in props)) p.then((obj) => placeLate(name, obj));
   if (HD_NOW) propsHD(0);
 

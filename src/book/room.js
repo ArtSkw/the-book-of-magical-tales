@@ -4,7 +4,6 @@
 // (painted wall with a living hearth, floor, the hearth's glow) and dust in the candle light.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 export const CANDLE = new THREE.Vector3(-1.19, 0, -0.9); // base of the candlestick: off the book's top-left corner
 const DISH = 0.155; // drip-dish radius
@@ -555,6 +554,62 @@ function makeInkwell(env, tex) {
 
 // A forged iron key (spec §4): one bevelled extrusion, a trefoil bow, a collar, a cut bit; dark iron
 // with its edges rubbed bright, like the chest's lock plate. Lies flat, the bit towards +z.
+// Smooth normals that keep their creases: each corner takes the mean of the faces meeting at its
+// point that turn less than `angle` from its own. three's toCreasedNormals does the same with its
+// points snapped to 1 cm, which on a key a few cm long merges points that are not the same: wrong
+// normals, and 6-12 ms on the path to book-ready; here they are snapped to 0.01 mm
+function creaseNormals(geo, angle) {
+  if (geo.index) geo = geo.toNonIndexed();
+  const p = geo.attributes.position.array;
+  const count = p.length / 3;
+  const fn = new Float32Array(count); // each triangle's unit normal
+  for (let a = 0; a < p.length; a += 9) {
+    const ux = p[a + 3] - p[a], uy = p[a + 4] - p[a + 1], uz = p[a + 5] - p[a + 2];
+    const vx = p[a + 6] - p[a], vy = p[a + 7] - p[a + 1], vz = p[a + 8] - p[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    const l = Math.hypot(x, y, z) || 1;
+    fn[a / 3] = x / l;
+    fn[a / 3 + 1] = y / l;
+    fn[a / 3 + 2] = z / l;
+  }
+  // the corners at each point (0.01 mm apart at most), as runs of one array
+  const ids = new Map();
+  const at = new Int32Array(count);
+  for (let i = 0; i < count; i++) {
+    const q = (v) => Math.round(p[3 * i + v] * 1e5) + 50000;
+    const k = (q(0) * 1e5 + q(1)) * 1e5 + q(2);
+    let g = ids.get(k);
+    if (g === undefined) ids.set(k, (g = ids.size));
+    at[i] = g;
+  }
+  const start = new Int32Array(ids.size + 1);
+  for (let i = 0; i < count; i++) start[at[i] + 1]++;
+  for (let g = 0; g < ids.size; g++) start[g + 1] += start[g];
+  const next = start.slice(0, -1);
+  const corners = new Int32Array(count);
+  for (let i = 0; i < count; i++) corners[next[at[i]]++] = i;
+  const cos = Math.cos(angle);
+  const out = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const f = 3 * ((i / 3) | 0);
+    let x = 0, y = 0, z = 0;
+    for (let c = start[at[i]]; c < start[at[i] + 1]; c++) {
+      const h = 3 * ((corners[c] / 3) | 0);
+      if (fn[f] * fn[h] + fn[f + 1] * fn[h + 1] + fn[f + 2] * fn[h + 2] > cos) {
+        x += fn[h];
+        y += fn[h + 1];
+        z += fn[h + 2];
+      }
+    }
+    const l = Math.hypot(x, y, z) || 1;
+    out[3 * i] = x / l;
+    out[3 * i + 1] = y / l;
+    out[3 * i + 2] = z / l;
+  }
+  geo.setAttribute("normal", new THREE.BufferAttribute(out, 3));
+  return geo;
+}
+
 function makeKey() {
   const LOBE = 0.019;
   const OFF = 0.017;
@@ -592,7 +647,7 @@ function makeKey() {
   shape.closePath();
   for (const [cx, cy] of lobes) shape.holes.push(new THREE.Path().absarc(cx * 1.08, cy * 1.08, 0.0078, 0, Math.PI * 2, true));
   // smooth round the curves and across the bevel, creased only at the bit's cut corners
-  const geo = toCreasedNormals(new THREE.ExtrudeGeometry(shape, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.0026, bevelSize: 0.0019, bevelSegments: 3, curveSegments: 16 }), 0.85);
+  const geo = creaseNormals(new THREE.ExtrudeGeometry(shape, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.0026, bevelSize: 0.0019, bevelSegments: 3, curveSegments: 16 }), 0.85);
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, 0.0026, 0);
   // the faces and the walls dark iron, the rims (the bevel between them) rubbed bright by hands
@@ -2619,7 +2674,7 @@ function mirrorRoom(root, env) {
 // sets one that comes later (the caller compiles its materials first, so it never stalls a frame).
 // `shadowSize`: the candle's shadow map (smaller on a weak GPU, main.js). `weak`: a weak device
 // (main.js): the hearth only breathes, nothing in it moves (see "the living hearth").
-export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, shadowSize = 2048, weak = false }) {
+export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 2048, weak = false }) {
   const { plain: env, pages: propEnv } = makeEnvironment(renderer);
   scene.environment = env;
   scene.environmentIntensity = 0.32;
@@ -2751,13 +2806,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
   ];
   const bookLeftAt = bookLeft.map((b) => deskShadows.add(b));
 
-  // the props already in (the rest come later, see place)
-  const placed = {}; // the props on the desk, by name
-  for (const [name, obj] of Object.entries(props)) {
-    if (!obj) continue;
-    scene.add(...placeProp(name, obj, propEnv, deskShadows));
-    placed[name] = obj;
-  }
+  const placed = {}; // the props on the desk, by name (each comes with place, below)
   mirrorRoom(key3, propEnv);
   mirrorRoom(scene, env);
 
@@ -2765,6 +2814,8 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
   scene.add(dust.points);
 
   const room = { env, propEnv, desk, key, glow, fill, moon, candle, dust, chamber, flamePos: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z) };
+  // what joins the scene after the room (the book): its metal takes the room's reflections too
+  room.mirror = (root) => mirrorRoom(root, room.env);
   // the flame in the wax (see "the desk top"): it breathes with the candle (f: its flicker, light:
   // the intro's share of it) and sways with the flame's tip, as the flame's own shader sways it
   room.candleLight = (f, light, t) => {
