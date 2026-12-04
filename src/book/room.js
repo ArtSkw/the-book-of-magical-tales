@@ -839,7 +839,7 @@ const DESK_HISTORY = /* glsl */ `
       dPore *= 1.0 - max(ink, blot);
     }
     // 8: where forearms rest at the reading edge: two soft lobes, the wax worn paler and duller
-    if (P.y > 0.95) {
+    if (abs(abs(P.x) - 0.7) < 0.32 && abs(P.y - 1.25) < 0.2) {
       vec2 q = vec2(abs(P.x) - 0.7, P.y - 1.25) / vec2(0.25, 0.15);
       float lobe = (1.0 - smoothstep(0.5, 1.05, length(q) + 0.15 * (dNoise(P * 8.0) - 0.5))) * (1.0 - smoothstep(1.25, 1.35, abs(P.x)));
       dCol *= mix(vec3(1.0), vec3(1.1, 1.085, 1.0), lobe);
@@ -905,11 +905,15 @@ const DESK_HISTORY = /* glsl */ `
       vec2 l = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
       vec2 e = abs(l) - vec2(${DESK.chest.hx.toFixed(3)}, ${DESK.chest.hz.toFixed(3)});
       float bd = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0);
-      float lee = max(smoothstep(-0.05, 0.05, -l.y - 0.08), smoothstep(-0.05, 0.05, l.x - 0.18));
-      float dust = (1.0 - smoothstep(0.04, 0.09, bd + 0.02 * (dNoise(P * 30.0) - 0.5))) * lee;
-      dust = max(dust, (1.0 - smoothstep(-1.74, -1.66, P.y)) * topF);
-      dCol = mix(dCol, vec3(dLum(dCol)), 0.1 * dust) * (1.0 + 0.03 * dust);
-      dRough = mix(dRough, 0.8, dust);
+      float dust = (1.0 - smoothstep(-1.74, -1.66, P.y)) * topF;
+      if (bd < 0.1) {
+        float lee = max(smoothstep(-0.05, 0.05, -l.y - 0.08), smoothstep(-0.05, 0.05, l.x - 0.18));
+        dust = max(dust, (1.0 - smoothstep(0.04, 0.09, bd + 0.02 * (dNoise(P * 30.0) - 0.5))) * lee);
+      }
+      if (dust > 0.0) {
+        dCol = mix(dCol, vec3(dLum(dCol)), 0.1 * dust) * (1.0 + 0.03 * dust);
+        dRough = mix(dRough, 0.8, dust);
+      }
     }
   }
 `;
@@ -1128,12 +1132,15 @@ float foot(vec2 p) {
 void main() {
   float d = foot(vP);
   vec2 away = vTail.yz;
-  // which way the footprint's edge faces here: away from the candle the core is widest
-  vec2 e = vec2(0.003, 0.0);
-  vec2 g = normalize(vec2(foot(vP + e.xy) - foot(vP - e.xy), foot(vP + e.yx) - foot(vP - e.yx)) + 1e-6);
-  float w = mix(vShade.x, vShade.y, smoothstep(-0.5, 0.8, dot(g, away))) + vFoot.w * abs(g.y);
-  float soft = min(0.01, w);
-  float core = vShade.z * (1.0 - smoothstep(w - soft * 0.5, w + soft * 0.5, d)) * mix(1.0, 0.8, smoothstep(0.0, w, d));
+  float core = d < 0.0 ? vShade.z : 0.0; // under the object (mostly hidden by it)
+  if (d >= 0.0 && d < max(vShade.x, vShade.y) + vFoot.w + 0.006) {
+    // which way the footprint's edge faces here: away from the candle the core is widest
+    vec2 e = vec2(0.003, 0.0);
+    vec2 g = normalize(vec2(foot(vP + e.xy) - foot(vP - e.xy), foot(vP + e.yx) - foot(vP - e.yx)) + 1e-6);
+    float w = mix(vShade.x, vShade.y, smoothstep(-0.5, 0.8, dot(g, away))) + vFoot.w * abs(g.y);
+    float soft = min(0.01, w);
+    core = vShade.z * (1.0 - smoothstep(w - soft * 0.5, w + soft * 0.5, d)) * mix(1.0, 0.8, smoothstep(0.0, w, d));
+  }
   float tail = 0.0;
   if (vTail.x > 0.0) {
     for (int i = 1; i <= TAIL_STEPS; i++) {
@@ -1145,7 +1152,8 @@ void main() {
     tail *= vShade.w * uBreath;
   }
   float a = 1.0 - (1.0 - core) * (1.0 - tail);
-  if (a < 0.002) discard;
+  // (no discard: where it is clear it multiplies by one, and the depth test can still reject
+  // whatever lies under the book or a prop before this runs)
   gl_FragColor = vec4(1.0 - a * vec3(0.9, 0.97, 1.0), 1.0);
 }`;
 const SHADOWS_MAX = 32;
@@ -2044,6 +2052,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
   const desk = new THREE.Mesh(new RoundedBoxGeometry(4.6, 0.14, 3.3, 3, 0.025), deskTop.mat);
   desk.position.set(0, -0.07, -0.12);
   desk.receiveShadow = true;
+  desk.renderOrder = 1; // after the book and the props: the wood they cover is never shaded
   scene.add(desk);
   scene.add(makeDeskBase(wood, env, tex, { x: 2.3, z0: -1.77, z1: 1.53, y0: -0.14 }));
 
