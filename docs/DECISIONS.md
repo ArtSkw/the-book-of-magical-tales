@@ -27,6 +27,10 @@ bibles and the prompt builders; this log keeps the why.
   back (radiating from the candle) and for more visible wear and patina up close: the scan's old
   character (rubbed patches, scratches, worn polish) with the new sharpness. The 6 % cap on marks
   in the art direction gives way to that.
+  After the props build the author approved the look and decided: the sealing wax and seal move
+  to where the opening frame shows them; the cooler lavender violet (`#5e5684`, dried lavender
+  read as straw in candlelight) stays; the full-detail props swap in only while off screen, with
+  no cross-fade.
 
 - **2026-11-19: Node 26 for CI and local work.** After the November 2026 Node security release
   (HIGH on 26.x, 24.x and 22.x) the author chose to move to the 26 LTS line. CI built on 22 and
