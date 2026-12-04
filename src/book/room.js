@@ -591,7 +591,7 @@ function makeKey() {
   const n = geo.attributes.normal;
   const col = new Float32Array(n.count * 3);
   const dark = new THREE.Color("#3b332c");
-  const bright = new THREE.Color("#9a8670");
+  const bright = new THREE.Color("#c2a888");
   const c = new THREE.Color();
   for (let i = 0; i < n.count; i++) {
     c.copy(dark).lerp(bright, Math.pow(1 - Math.abs(n.getY(i)), 1.4));
@@ -603,7 +603,7 @@ function makeKey() {
   // rubbed edges polished
   const iron = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.82 });
   iron.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.34, smoothstep(0.06, 0.25, vColor.r));");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.26, smoothstep(0.06, 0.25, vColor.r));");
   };
   g.add(new THREE.Mesh(geo, iron));
   shadows(g, false, false);
@@ -1613,9 +1613,9 @@ void main() {
   if (vTail.x > 0.0) {
     for (int i = 1; i <= TAIL_STEPS; i++) {
       float s = float(i) / float(TAIL_STEPS);
-      float sw = 0.004 + s * vTail.x * 0.09; // the penumbra widens as the shadow runs out
+      float sw = 0.004 + s * vTail.x * 0.045; // the penumbra widens as the shadow runs out
       float di = foot(vP - away * (s * vTail.x)) - vTail.w * min(s * 4.0, 1.0); // as wide as the body casting it
-      tail = max(tail, (1.0 - smoothstep(-sw, sw, di)) * pow(1.0 - s * 0.75, 1.2));
+      tail = max(tail, (1.0 - smoothstep(-sw, sw, di)) * pow(1.0 - s * 0.62, 1.1));
     }
     tail *= vShade.w * uBreath;
   }
@@ -1657,7 +1657,7 @@ function makeShadows(weak) {
   // darkness; `len` overrides the length the flame gives it; `wide`: how much wider than the
   // footprint the body that casts it is; `flap` widens the core along the footprint's own z
   // sides). Returns its index (set(i, spec) moves it; spec.hide hides it).
-  const set = (i, { x, z, hx, hz, r = Math.min(hx, hz), rot = 0, surface = "wood", h = 0, near = 0.01, far = 0.02, core = 0.8, tail = 0.62, len, wide = 0, flap = 0, hide = false }) => {
+  const set = (i, { x, z, hx, hz, r = Math.min(hx, hz), rot = 0, surface = "wood", h = 0, near = 0.01, far = 0.02, core = 0.8, tail = 0.78, len, wide = 0, flap = 0, hide = false }) => {
     const dx = x - CANDLE.x;
     const dz = z - CANDLE.z;
     const D = Math.hypot(dx, dz) || 1;
@@ -1667,11 +1667,12 @@ function makeShadows(weak) {
     const ax = (dx * c - dz * sn) / D;
     const ay = -(dx * sn + dz * c) / D;
     // the tail: as long as the flame would throw it (from a little above the flame, so a prop as
-    // tall as the flame still ends), up to 1.2; 45-60 % dark at its foot, lighter as it runs long
+    // tall as the flame still ends), up to 1.2; 35-45 % dark halfway (spec §5: 30-50 %), darker
+    // at its foot, lighter and a little softer as it runs out
     const L = hide ? 0 : len ?? Math.min(1.2, (D * h) / (0.75 - Math.min(h, 0.5)));
     const tailA = L > 0.01 ? tail * (1 - 0.3 * (L / 1.2)) : 0;
     const m = Math.max(near, far) + flap + 0.012;
-    const spread = 0.004 + L * 0.09 + wide;
+    const spread = 0.004 + L * 0.045 + wide;
     at.aQuad.setXYZW(i, hx + m + (Math.abs(ax) * L) / 2 + spread, hz + m + (Math.abs(ay) * L) / 2 + spread, (ax * L) / 2, (ay * L) / 2);
     at.aFoot.setXYZW(i, hx, hz, Math.min(r, hx, hz), flap);
     at.aShade.setXYZW(i, near, far, hide ? 0 : core, tailA);
@@ -2479,9 +2480,12 @@ function russet(obj) {
           `#include <map_fragment>
           {
             float ang = atan(vApple.z, vApple.x);
-            float st = 0.5 + 0.5 * sin(ang * 23.0 + 2.2 * sin(ang * 7.0 + vApple.y * 3.0) + 1.4 * sin(ang * 3.0));
+            // fine streaks of uneven width and spacing (two rhythms beating), only where the blush
+            // gives way to the yellow, never a regular stripe
+            float st = sin(ang * 31.0 + 2.6 * sin(ang * 5.0 + vApple.y * 4.0)) * 0.6 + sin(ang * 47.0 + 1.9 * sin(ang * 3.0 + 1.3)) * 0.4;
             float blush = 0.5 + 0.5 * cos(ang - 4.0);
-            float red = smoothstep(0.2, 0.6, blush * 0.85 + st * 0.45 - 0.12 + 0.2 * vApple.y);
+            float edge = 1.0 - abs(blush - 0.4) * 2.2;
+            float red = smoothstep(0.28, 0.5, blush + 0.12 * vApple.y + st * 0.16 * max(edge, 0.0));
             float L = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
             vec3 yellow = min(vec3(0.56, 0.4, 0.07) * mix(1.0, L / 0.1, 0.45), vec3(0.85));
             diffuseColor.rgb = mix(yellow, diffuseColor.rgb * vec3(0.92, 1.0, 1.0), red);
@@ -2498,7 +2502,14 @@ function russet(obj) {
 
 // The scanned brass a little yellower (as brassMaterial), so it reads gold-brown in the candle's
 // orange light, not copper (spec §4: #a8752e to #e0b060)
-const goldBrown = (obj) => obj.traverse((o) => o.isMesh && o.material?.color?.multiply(new THREE.Color(0.94, 1.14, 0.9)));
+function goldBrown(obj) {
+  const seen = new Set(); // (a material two meshes share is tinted once)
+  obj.traverse((o) => {
+    const m = o.isMesh && o.material;
+    if (m?.color && !seen.has(m)) m.color.multiply(new THREE.Color(0.94, 1.14, 0.9));
+    if (m) seen.add(m);
+  });
+}
 
 // Poses one prop where it belongs on the desk (its scale from its size, so the light file and the
 // full one land alike), its metals mirroring the room; returns its height.
