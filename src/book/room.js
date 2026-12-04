@@ -777,9 +777,22 @@ float dLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float dLine(float d, float w, float fw) {
   return clamp((min(d + 0.5 * fw, w) - max(d - 0.5 * fw, -w)) / fw, 0.0, 1.0);
 }
+// a fine scratch in some of the cells of size cell: a short straight cut, mostly along the
+// grain, a few across, each kept inside its cell (px: a pixel, in desk units)
+float dScratch(vec2 p, float cell, float seed, float px) {
+  vec2 c = floor(p / cell);
+  float h = dHash(c + seed);
+  if (h < 0.4) return 0.0;
+  float a = (dHash(c + seed + 1.7) - 0.5) * 0.9 + step(0.88, h) * 1.4;
+  vec2 dir = vec2(cos(a), sin(a));
+  vec2 q = p - (c + 0.5 + (vec2(dHash(c + seed + 2.9), dHash(c + seed + 4.1)) - 0.5) * 0.3) * cell;
+  float len = cell * (0.12 + 0.2 * dHash(c + seed + 5.3));
+  float m = dLine(abs(dot(q, vec2(-dir.y, dir.x))), 0.0003, px);
+  return m * (1.0 - smoothstep(len * 0.6, len, abs(dot(q, dir)))) * (0.5 + 0.5 * h);
+}
 // the four boards: where each takes the scan (u, v offset), mirrored (u, v sign), its tone
 const vec4 BOARD_UV[4] = vec4[4](vec4(0.0, 0.0, 1.0, 1.0), vec4(0.43, 0.41, 1.0, 1.0), vec4(0.21, 0.2, -1.0, 1.0), vec4(0.77, 1.0, 1.0, -1.0));
-const vec3 BOARD_TONE[4] = vec3[4](vec3(0.95, 0.94, 0.93), vec3(1.03, 1.03, 1.0), vec3(1.0, 0.985, 0.95), vec3(1.05, 1.06, 1.06));
+const vec3 BOARD_TONE[4] = vec3[4](vec3(0.92, 0.9, 0.88), vec3(1.04, 1.04, 1.0), vec3(0.98, 0.96, 0.92), vec3(1.07, 1.08, 1.08));
 const float BOARD_Z0[4] = float[4](-1.77, -1.2, -0.14, 0.96);
 const vec2 DESK_CANDLE = vec2(${CANDLE.x.toFixed(2)}, ${CANDLE.z.toFixed(2)});
 const float DESK_J[3] = float[3](${DESK.joints.map((z) => z.toFixed(2)).join(", ")});
@@ -794,15 +807,19 @@ const DESK_HISTORY = /* glsl */ `
     float px = max(length(fwidth(P)), 1e-5); // a pixel, in desk units
     vec2 cP = P - DESK_CANDLE;
     float cR = length(cP);
-    // 2: an old wax spot scraped off: a pale matt disc, one clean edge where the knife went
+    // 2: an old wax spot scraped off: the wax film left ragged and matt, thin in places, a few
+    // knife strokes across it, no outline of its own
     {
       vec2 q = cP - vec2(-0.05, 0.27);
       float r = length(q);
-      if (r < 0.04) {
-        float m = 1.0 - smoothstep(0.012, 0.028, r + 0.004 * (dNoise(q * 260.0) - 0.5));
-        m *= 1.0 - smoothstep(-0.002, 0.002, dot(q, vec2(0.8, -0.6)) - 0.013);
-        dCol = mix(dCol, mix(dCol, vec3(dLum(dCol)), 0.1) * 1.24, m);
-        dRough = mix(dRough, 0.6, m);
+      if (r < 0.05) {
+        float n = dNoise(q * 140.0) * 0.6 + dNoise(q * 420.0) * 0.4;
+        float m = (1.0 - smoothstep(0.008, 0.034, r + 0.014 * (n - 0.5))) * (0.55 + 0.45 * n);
+        vec2 k = vec2(dot(q, vec2(0.8, -0.6)), dot(q, vec2(0.6, 0.8)));
+        float strokes = dLine((abs(fract(k.x / 0.0042) - 0.5)) * 0.0042, 0.0003, px) * (1.0 - smoothstep(0.01, 0.026, abs(k.y))) * step(abs(k.x), 0.012);
+        dCol = mix(dCol, dCol * vec3(1.1, 1.08, 1.04), m);
+        dCol *= 1.0 + 0.18 * strokes * m;
+        dRough = mix(dRough, 0.68, max(m, strokes));
       }
     }
     // 3: arcs where the dish has been turned, on the book's side, hair-fine
@@ -954,7 +971,7 @@ const DESK_MAP = /* glsl */ `
   vec3 dScan = texture2D(map, dUV).rgb;
   vec3 dSoft = textureLod(map, dUV, 6.0).rgb;
   // (clamped: no single dark mark stands out enough to be found twice)
-  float dGrain = clamp(dLum(dScan) / max(dLum(dSoft), 1e-4), 0.5, 1.6);
+  float dGrain = clamp(dLum(dScan) / max(dLum(dSoft), 1e-4), 0.4, 1.9);
   vec2 dMicroUV = vec2(along.x / 0.45, along.y / 0.16) + bUV.yx * 7.0;
   // the micro-grain, baked (bakeMicroGrain): its detail in r, its normal's tilt in g, b; where a
   // pixel spans more than ~40 of its texels it has averaged out, and is not read at all
@@ -978,7 +995,7 @@ const DESK_MAP = /* glsl */ `
   float dRf = fract(dRing);
   float dLate = smoothstep(0.5, 0.72, dRf) * (1.0 - smoothstep(0.82, 1.0, dRf));
   dLate *= (0.12 + 0.1 * dNoise(vec2(P.x * 0.9, floor(dRing) * 0.37))) * (1.0 - smoothstep(0.3, 0.7, fwidth(dRing))) * topF;
-  float dG = pow(dGrain, 0.6) * mix(1.0, dMicro, 0.25) * (1.0 - dLate);
+  float dG = pow(dGrain, 0.85) * mix(1.0, dMicro, 0.25) * (1.0 - dLate); // (the scan's own wear and scratches, nearly at full strength)
   // latewood deeper and warmer, earlywood a little paler: the grain reads as waxed oak, never grey
   vec3 dCol = uOak * BOARD_TONE[bi] * (1.0 + 0.08 * dDrift) * dG * mix(vec3(1.05, 0.96, 0.86), vec3(1.0, 1.0, 0.96), smoothstep(0.75, 1.25, dG));
   // roughness: satin wax over the untouched fields, worn duller where hands go
@@ -989,6 +1006,32 @@ const DESK_MAP = /* glsl */ `
   // pores: dark in the grain, matt
   float dPore = (1.0 - smoothstep(0.55, 0.82, dMicro)) * 0.7 + (1.0 - smoothstep(0.45, 0.7, dGrain)) * 0.5;
   dRough = mix(dRough, 0.9, clamp(dPore, 0.0, 1.0));
+  // wear and patina (the author, docs/DECISIONS.md: the old scan's character, kept sharp)
+  // - age: the scan's own slow light and dark (its blurred self, already read), broken by a
+  //   slower drift of the desk's own, so no blotch is found twice
+  float dAgeN = dNoise(vec2(P.x * 1.3, P.y * 2.6) + float(bi) * 9.0);
+  dCol *= mix(1.0, clamp(dLum(dSoft) / ${(0.2126 * DESK.scan[0] + 0.7152 * DESK.scan[1] + 0.0722 * DESK.scan[2]).toFixed(4)}, 0.55, 1.5), 0.7) * (0.82 + 0.36 * dAgeN);
+  // - rubbed patches: the polish gone dull and a little paler, most where hands and sleeves go
+  //   (the front third, either side of the book), here and there elsewhere
+  float dHands = clamp(smoothstep(0.5, 1.2, P.y) + 0.5 * (1.0 - smoothstep(0.0, 0.5, abs(abs(P.x) - 1.25))), 0.0, 1.0);
+  float dRubN = dNoise(vec2(P.x * 3.4, P.y * 6.0) + float(bi) * 4.0 + 17.0);
+  float dRub = smoothstep(0.55 - 0.2 * dHands, 0.8, dRubN + 0.25 * (dGrain - 1.0)) * topF;
+  dCol = mix(dCol, mix(dCol, vec3(dLum(dCol)), 0.18) * 1.32, dRub * 0.85);
+  dRough = mix(dRough, 0.72, dRub);
+  // - the polish worn through to paler wood on the front edge and here and there on the seams'
+  //   arrises
+  float dJn = min(min(abs(P.y - DESK_J[0]), abs(P.y - DESK_J[1])), abs(P.y - DESK_J[2]));
+  float dWorn = max(smoothstep(1.47, 1.53, P.y) * (0.4 + 0.6 * dRubN), (1.0 - smoothstep(0.002, 0.009, dJn)) * smoothstep(0.45, 0.75, dRubN) * topF);
+  dCol = mix(dCol, mix(dCol, vec3(dLum(dCol)), 0.2) * 1.3, dWorn * 0.7);
+  // - fine scratches in the wax, paler where they cut it: three sizes (only where a pixel is small
+  //   enough to hold one)
+  float dPx = max(length(fwidth(P)), 1e-5);
+  if (dPx < 0.004 && topF > 0.5) {
+    float sc = max(max(dScratch(P, 0.16, float(bi) * 3.1, dPx), 0.85 * dScratch(P + 0.07, 0.07, float(bi) * 5.7 + 11.0, dPx)), 0.7 * dScratch(P + 0.013, 0.035, float(bi) * 2.3 + 29.0, dPx));
+    sc *= 1.0 - smoothstep(0.0015, 0.004, dPx);
+    dCol = mix(dCol, mix(dCol, vec3(dLum(dCol)), 0.25) * 1.7, sc * 0.8);
+    dRough = mix(dRough, 0.8, sc);
+  }
   // the tilt of the wood's normal (world x, z), from the scan's normals
   vec3 dN1 = texture2D(normalMap, dUV).xyz * 2.0 - 1.0;
   vec2 dTilt = vec2(bUV.z * dN1.x, bUV.w * dN1.y) * 0.25;
@@ -1198,28 +1241,33 @@ function makeWaxDrops() {
 // anything lying on either (the letter from 0.002, the ribbons' silk); no polygon offset, which at a
 // grazing view would pull it over them
 const SURFACE = { wood: 0.0009, cloth: 0.0042 };
+const DESK_TOP = { x: 2.3, z0: -1.77, z1: 1.53, y0: -0.14 }; // the desk top's half width, its back and front edges, its underside
 const shadowVert = /* glsl */ `
 attribute vec4 aQuad;  // the quad's half size and centre, in the footprint's own frame
 attribute vec4 aFoot;  // the footprint's half size and corner radius; how much wider the core is on its z sides
 attribute vec4 aShade; // the core's width on the candle's side and on the far side, its darkness; the tail's darkness
-attribute vec3 aTail;  // the tail: its length, and the way away from the candle in the footprint's frame
+attribute vec4 aTail;  // the tail: its length, the way away from the candle in the footprint's frame, how much wider than the footprint it grows
 varying vec2 vP;
 varying vec4 vFoot;
 varying vec4 vShade;
-varying vec3 vTail;
+varying vec4 vTail;
+varying vec2 vW;
 void main() {
   vP = position.xy * aQuad.xy + aQuad.zw;
   vFoot = aFoot;
   vShade = aShade;
   vTail = aTail;
-  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(vP.x, 0.0, -vP.y, 1.0);
+  vec4 w = modelMatrix * instanceMatrix * vec4(vP.x, 0.0, -vP.y, 1.0);
+  vW = w.xz;
+  gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 const shadowFrag = /* glsl */ `
 uniform float uBreath;
 varying vec2 vP;
 varying vec4 vFoot;
 varying vec4 vShade;
-varying vec3 vTail;
+varying vec4 vTail;
+varying vec2 vW;
 float foot(vec2 p) {
   vec2 q = abs(p) - vFoot.xy + vFoot.z;
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - vFoot.z;
@@ -1240,13 +1288,15 @@ void main() {
   if (vTail.x > 0.0) {
     for (int i = 1; i <= TAIL_STEPS; i++) {
       float s = float(i) / float(TAIL_STEPS);
-      float sw = 0.004 + s * vTail.x * 0.22; // the penumbra widens as the shadow runs out
-      float di = foot(vP - away * (s * vTail.x));
-      tail = max(tail, (1.0 - smoothstep(-sw, sw, di)) * pow(1.0 - s * 0.9, 1.2));
+      float sw = 0.004 + s * vTail.x * 0.09; // the penumbra widens as the shadow runs out
+      float di = foot(vP - away * (s * vTail.x)) - vTail.w * min(s * 4.0, 1.0); // as wide as the body casting it
+      tail = max(tail, (1.0 - smoothstep(-sw, sw, di)) * pow(1.0 - s * 0.75, 1.2));
     }
     tail *= vShade.w * uBreath;
   }
   float a = 1.0 - (1.0 - core) * (1.0 - tail);
+  // a long tail ends at the desk's edge, never in the air past it
+  a *= step(abs(vW.x), DESK_X) * step(DESK_Z0, vW.y) * step(vW.y, DESK_Z1);
   // (no discard: where it is clear it multiplies by one, and the depth test can still reject
   // whatever lies under the book or a prop before this runs)
   gl_FragColor = vec4(1.0 - a * vec3(0.9, 0.97, 1.0), 1.0);
@@ -1255,13 +1305,13 @@ const SHADOWS_MAX = 32;
 function makeShadows(weak) {
   const geo = new THREE.PlaneGeometry(2, 2);
   const attr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(SHADOWS_MAX * n), n);
-  const at = { aQuad: attr(4), aFoot: attr(4), aShade: attr(4), aTail: attr(3) };
+  const at = { aQuad: attr(4), aFoot: attr(4), aShade: attr(4), aTail: attr(4) };
   for (const [k, a] of Object.entries(at)) geo.setAttribute(k, a);
   const mat = new THREE.ShaderMaterial({
     vertexShader: shadowVert,
     fragmentShader: shadowFrag,
     uniforms: { uBreath: { value: 1 } },
-    defines: { TAIL_STEPS: weak ? 6 : 10 }, // the tail swept in fewer steps on a weak GPU
+    defines: { TAIL_STEPS: weak ? 6 : 10, DESK_X: DESK_TOP.x.toFixed(3), DESK_Z0: DESK_TOP.z0.toFixed(3), DESK_Z1: DESK_TOP.z1.toFixed(3) }, // the tail swept in fewer steps on a weak GPU
     transparent: true,
     depthWrite: false,
     // what is drawn under it, times the shadow's colour (its alpha untouched)
@@ -1279,9 +1329,10 @@ function makeShadows(weak) {
   // One shadow: a footprint (centre x, z; half size hx, hz; corner radius r, r = hx = hz for a disc;
   // turned `rot` about y, as the object is) on `surface`, its object `h` tall. Core widths (`near`
   // on the candle's side, `far` away from it) and darkness (`core`), and its tail (`tail`
-  // darkness; `len` overrides the length the flame gives it; `flap` widens the core along the
-  // footprint's own z sides). Returns its index (set(i, spec) moves it; spec.hide hides it).
-  const set = (i, { x, z, hx, hz, r = Math.min(hx, hz), rot = 0, surface = "wood", h = 0, near = 0.01, far = 0.02, core = 0.8, tail = 0.5, len, flap = 0, hide = false }) => {
+  // darkness; `len` overrides the length the flame gives it; `wide`: how much wider than the
+  // footprint the body that casts it is; `flap` widens the core along the footprint's own z
+  // sides). Returns its index (set(i, spec) moves it; spec.hide hides it).
+  const set = (i, { x, z, hx, hz, r = Math.min(hx, hz), rot = 0, surface = "wood", h = 0, near = 0.01, far = 0.02, core = 0.8, tail = 0.62, len, wide = 0, flap = 0, hide = false }) => {
     const dx = x - CANDLE.x;
     const dz = z - CANDLE.z;
     const D = Math.hypot(dx, dz) || 1;
@@ -1290,14 +1341,16 @@ function makeShadows(weak) {
     const sn = Math.sin(rot);
     const ax = (dx * c - dz * sn) / D;
     const ay = -(dx * sn + dz * c) / D;
-    const L = hide ? 0 : len ?? Math.min(0.6, ((D * h) / (1.1 - Math.min(h, 0.7))) * 0.5);
-    const tailA = L > 0.01 ? tail * (1 - 0.35 * (L / 0.6)) : 0;
+    // the tail: as long as the flame would throw it (from a little above the flame, so a prop as
+    // tall as the flame still ends), up to 1.2; 45-60 % dark at its foot, lighter as it runs long
+    const L = hide ? 0 : len ?? Math.min(1.2, (D * h) / (0.75 - Math.min(h, 0.5)));
+    const tailA = L > 0.01 ? tail * (1 - 0.3 * (L / 1.2)) : 0;
     const m = Math.max(near, far) + flap + 0.012;
-    const spread = 0.004 + L * 0.22;
+    const spread = 0.004 + L * 0.09 + wide;
     at.aQuad.setXYZW(i, hx + m + (Math.abs(ax) * L) / 2 + spread, hz + m + (Math.abs(ay) * L) / 2 + spread, (ax * L) / 2, (ay * L) / 2);
     at.aFoot.setXYZW(i, hx, hz, Math.min(r, hx, hz), flap);
     at.aShade.setXYZW(i, near, far, hide ? 0 : core, tailA);
-    at.aTail.setXYZ(i, L, ax, ay);
+    at.aTail.setXYZW(i, L, ax, ay, wide);
     m4.makeRotationY(rot).setPosition(x, SURFACE[surface], z);
     mesh.setMatrixAt(i, m4);
     for (const a of Object.values(at)) a.needsUpdate = true;
@@ -2092,7 +2145,10 @@ function placeProp(name, obj, env, deskShadows) {
     const fp = contactFootprint(obj, rotY);
     if (!fp) return;
     const r = Math.max(fp.hx, fp.hz);
-    deskShadows.add({ ...fp, ...(round ? { hx: r, hz: r, r } : { r: 0.012 }), rot: rotY, h, ...shape });
+    // the body is wider than its foot (a vase's belly, a goblet's bowl): its tail is as wide
+    const box = new THREE.Box3().setFromObject(obj);
+    const wide = Math.max(0, Math.min(box.max.x - box.min.x, box.max.z - box.min.z) / 2 - (round ? r : Math.min(fp.hx, fp.hz)));
+    deskShadows.add({ ...fp, ...(round ? { hx: r, hz: r, r } : { r: 0.012 }), rot: rotY, h, wide, ...shape });
   };
   const out = [obj];
   if (name === "apple") {
@@ -2148,7 +2204,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
   desk.receiveShadow = true;
   desk.renderOrder = 1; // after the book and the props: the wood they cover is never shaded
   scene.add(desk);
-  scene.add(makeDeskBase(wood, env, tex, { x: 2.3, z0: -1.77, z1: 1.53, y0: -0.14 }));
+  scene.add(makeDeskBase(wood, env, tex, DESK_TOP));
 
   // the room behind the desk (see "the chamber")
   const chamber = makeChamber(tex, weak);
