@@ -2720,6 +2720,7 @@ function frame() {
   room.candle.flameMat.uniforms.uTime.value = motion ? t : 0;
   room.candle.flameMat.uniforms.uPower.value = 1.12 * f;
   room.candleLight(f, light, motion ? t : 0); // the flame's reflection in the desk's wax
+  room.bookLies(book.cover); // the crease under the front board as it lies on the desk
   room.dust.mat.uniforms.uTime.value = motion ? t : 0;
   room.dust.mat.uniforms.uPx.value = adapt.dpr * window.innerHeight * 0.0036;
   room.chamber.update(t, light, motion); // the hearth, and the room coming up with the candle

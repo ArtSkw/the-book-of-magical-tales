@@ -430,7 +430,7 @@ function makeInkwell(env, tex) {
   ink.rotation.x = -Math.PI / 2;
   ink.position.y = 0.102;
   g.add(ink);
-  shadows(g);
+  shadows(g, false);
   return g;
 }
 
@@ -456,7 +456,7 @@ function makeKey(env, tex) {
   collar.rotation.z = Math.PI / 2;
   collar.position.x = 0.044;
   g.add(collar);
-  shadows(g, true, false);
+  shadows(g, false, false);
   g.position.y = 0.009;
   return g;
 }
@@ -541,7 +541,7 @@ function makeLetter(parchmentImg) {
   device.add(dot);
   device.position.copy(seal.position);
   g.add(device);
-  shadows(g);
+  shadows(g, false);
   return g;
 }
 
@@ -603,7 +603,7 @@ function makeLavender({ stems = 40, len = 0.5, seed = 21, lying = true, spread =
   const twine2 = twine.clone();
   twine2.position.y = tie - 0.012;
   g.add(stemsIM, budsIM, twine, twine2);
-  shadows(g);
+  shadows(g, false);
   if (lying) {
     const lie = new THREE.Group();
     g.rotation.z = -Math.PI / 2;
@@ -914,6 +914,157 @@ function deskMaterial(wood, weak) {
   };
   mat.customProgramCacheKey = () => `desk-top-${weak ? "weak" : "full"}`;
   return { mat, uniforms };
+}
+
+// ---------- shadows that radiate from the flame ----------
+// The key light is a directional stand-in for the candle, so its shadow map throws every shadow
+// the same way; it stays for the book (its direction is right there), and every object on the desk
+// gets its own shadow from the flame instead (§5): a contact core hugging its base all round (dark,
+// widest on the side away from the candle), and a cast tail leaning away from CANDLE, short and
+// dense near the candle, long and soft far from it, breathing a little with the flicker. Painted
+// decals, as the candle's pool and the ribbons' contact strip are: one instanced quad per footprint,
+// its shape a rounded box drawn analytically (crisp at any distance, no texture). A shadow takes a
+// share of the light that is there, so it multiplies what is drawn under it ("70 % dark" keeps 30 %
+// of it), a little less in the red: the wood goes to umber, never to black.
+const SURFACE = { wood: 0.0009, cloth: 0.0042 }; // the decal's height: on the wood, or on the runner
+const shadowVert = /* glsl */ `
+attribute vec4 aQuad;  // the quad's half size and centre, in the footprint's own frame
+attribute vec4 aFoot;  // the footprint's half size and corner radius; how much wider the core is on its z sides
+attribute vec4 aShade; // the core's width on the candle's side and on the far side, its darkness; the tail's darkness
+attribute vec3 aTail;  // the tail: its length, and the way away from the candle in the footprint's frame
+varying vec2 vP;
+varying vec4 vFoot;
+varying vec4 vShade;
+varying vec3 vTail;
+void main() {
+  vP = position.xy * aQuad.xy + aQuad.zw;
+  vFoot = aFoot;
+  vShade = aShade;
+  vTail = aTail;
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(vP.x, 0.0, -vP.y, 1.0);
+}`;
+const shadowFrag = /* glsl */ `
+uniform float uBreath;
+varying vec2 vP;
+varying vec4 vFoot;
+varying vec4 vShade;
+varying vec3 vTail;
+float foot(vec2 p) {
+  vec2 q = abs(p) - vFoot.xy + vFoot.z;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - vFoot.z;
+}
+void main() {
+  float d = foot(vP);
+  vec2 away = vTail.yz;
+  // which way the footprint's edge faces here: away from the candle the core is widest
+  vec2 e = vec2(0.003, 0.0);
+  vec2 g = normalize(vec2(foot(vP + e.xy) - foot(vP - e.xy), foot(vP + e.yx) - foot(vP - e.yx)) + 1e-6);
+  float w = mix(vShade.x, vShade.y, smoothstep(-0.5, 0.8, dot(g, away))) + vFoot.w * abs(g.y);
+  float soft = min(0.01, w);
+  float core = vShade.z * (1.0 - smoothstep(w - soft * 0.5, w + soft * 0.5, d)) * mix(1.0, 0.8, smoothstep(0.0, w, d));
+  float tail = 0.0;
+  if (vTail.x > 0.0) {
+    for (int i = 1; i <= TAIL_STEPS; i++) {
+      float s = float(i) / float(TAIL_STEPS);
+      float sw = 0.004 + s * vTail.x * 0.22; // the penumbra widens as the shadow runs out
+      float di = foot(vP - away * (s * vTail.x));
+      tail = max(tail, (1.0 - smoothstep(-sw, sw, di)) * pow(1.0 - s * 0.9, 1.2));
+    }
+    tail *= vShade.w * uBreath;
+  }
+  float a = 1.0 - (1.0 - core) * (1.0 - tail);
+  if (a < 0.002) discard;
+  gl_FragColor = vec4(1.0 - a * vec3(0.9, 0.97, 1.0), 1.0);
+}`;
+const SHADOWS_MAX = 32;
+function makeShadows(weak) {
+  const geo = new THREE.PlaneGeometry(2, 2);
+  const attr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(SHADOWS_MAX * n), n);
+  const at = { aQuad: attr(4), aFoot: attr(4), aShade: attr(4), aTail: attr(3) };
+  for (const [k, a] of Object.entries(at)) geo.setAttribute(k, a);
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: shadowVert,
+    fragmentShader: shadowFrag,
+    uniforms: { uBreath: { value: 1 } },
+    defines: { TAIL_STEPS: weak ? 6 : 10 }, // the tail swept in fewer steps on a weak GPU
+    transparent: true,
+    depthWrite: false,
+    // what is drawn under it, times the shadow's colour (its alpha untouched)
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.DstColorFactor,
+    blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, SHADOWS_MAX);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2; // over the candle's painted pool: a shadow takes its light too
+  const m4 = new THREE.Matrix4();
+  // One shadow: a footprint (centre x, z; half size hx, hz; corner radius r, r = hx = hz for a disc;
+  // turned `rot` about y, as the object is) on `surface`, its object `h` tall. Core widths (`near`
+  // on the candle's side, `far` away from it) and darkness (`core`), and its tail (`tail`
+  // darkness; `len` overrides the length the flame gives it; `flap` widens the core along the
+  // footprint's own z sides). Returns its index (set(i, spec) moves it; spec.hide hides it).
+  const set = (i, { x, z, hx, hz, r = Math.min(hx, hz), rot = 0, surface = "wood", h = 0, near = 0.01, far = 0.02, core = 0.8, tail = 0.5, len, flap = 0, hide = false }) => {
+    const dx = x - CANDLE.x;
+    const dz = z - CANDLE.z;
+    const D = Math.hypot(dx, dz) || 1;
+    // the way away from the candle in the footprint's frame (its v axis is minus the object's z)
+    const c = Math.cos(rot);
+    const sn = Math.sin(rot);
+    const ax = (dx * c - dz * sn) / D;
+    const ay = -(dx * sn + dz * c) / D;
+    const L = hide ? 0 : len ?? Math.min(0.6, ((D * h) / (1.1 - Math.min(h, 0.7))) * 0.5);
+    const tailA = L > 0.01 ? tail * (1 - 0.35 * (L / 0.6)) : 0;
+    const m = Math.max(near, far) + flap + 0.012;
+    const spread = 0.004 + L * 0.22;
+    at.aQuad.setXYZW(i, hx + m + (Math.abs(ax) * L) / 2 + spread, hz + m + (Math.abs(ay) * L) / 2 + spread, (ax * L) / 2, (ay * L) / 2);
+    at.aFoot.setXYZW(i, hx, hz, Math.min(r, hx, hz), flap);
+    at.aShade.setXYZW(i, near, far, hide ? 0 : core, tailA);
+    at.aTail.setXYZ(i, L, ax, ay);
+    m4.makeRotationY(rot).setPosition(x, SURFACE[surface], z);
+    mesh.setMatrixAt(i, m4);
+    for (const a of Object.values(at)) a.needsUpdate = true;
+    mesh.instanceMatrix.needsUpdate = true;
+    return i;
+  };
+  const add = (spec) => {
+    if (mesh.count >= SHADOWS_MAX) return -1;
+    return set(mesh.count++, spec);
+  };
+  return { mesh, add, set, breathe: (f) => (mat.uniforms.uBreath.value = 1 + 0.25 * (f - 1)) };
+}
+
+// Where a placed model touches the desk: the extent of its vertices within a few mm of its base,
+// in its own turned frame (x, z: the centre; hx, hz: the half size).
+function contactFootprint(obj, rot) {
+  obj.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
+  obj.traverse((o) => {
+    const p = o.isMesh && o.geometry.attributes.position;
+    if (!p) return;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+      if (v.y > 0.006) continue;
+      const lx = (v.x - obj.position.x) * c - (v.z - obj.position.z) * s;
+      const lz = (v.x - obj.position.x) * s + (v.z - obj.position.z) * c;
+      x0 = Math.min(x0, lx);
+      x1 = Math.max(x1, lx);
+      z0 = Math.min(z0, lz);
+      z1 = Math.max(z1, lz);
+    }
+  });
+  if (x0 > x1) return null;
+  const mx = (x0 + x1) / 2;
+  const mz = (z0 + z1) / 2;
+  return { x: obj.position.x + mx * c + mz * s, z: obj.position.z - mx * s + mz * c, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 };
 }
 
 // ---------- under the desk top ----------
@@ -1642,7 +1793,9 @@ export function loadProps(base) {
 
 // Sets one prop on the desk where it belongs (its scale from its size), its metals mirroring the
 // room; returns the objects to add to the scene (the vase brings its lavender), or null.
-function placeProp(name, obj, env) {
+// Each casts its own shadow from the flame (`shadows`, see "shadows that radiate from the flame"),
+// not the key's: a contact core round where it touches the desk, a tail away from the candle.
+function placeProp(name, obj, env, deskShadows) {
   if (!obj) return null;
   const fit = (size, pos, rotY = 0, byHeight = false) => {
     const box = new THREE.Box3().setFromObject(obj);
@@ -1652,22 +1805,34 @@ function placeProp(name, obj, env) {
     obj.rotation.y = rotY;
     obj.traverse((o) => {
       if (o.isMesh) {
-        o.castShadow = true;
+        o.castShadow = false;
         o.receiveShadow = true;
         if (o.material) o.material.envMapIntensity = 1.1;
       }
     });
     mirrorRoom(obj, env);
+    return (box.max.y - box.min.y) * s;
+  };
+  // its shadow, from where it actually touches the desk (`shape`: the core and tail, see makeShadows)
+  const shade = (h, rotY, shape, round = true) => {
+    const fp = contactFootprint(obj, rotY);
+    if (!fp) return;
+    const r = Math.max(fp.hx, fp.hz);
+    deskShadows.add({ ...fp, ...(round ? { hx: r, hz: r, r } : { r: 0.012 }), rot: rotY, h, ...shape });
   };
   const out = [obj];
-  if (name === "apple") fit(0.12, new THREE.Vector3(1.78, 0, -0.62), 0.8);
-  else if (name === "goblet") fit(0.15, new THREE.Vector3(1.5, 0, -0.78));
-  else if (name === "brass_pot") fit(0.26, new THREE.Vector3(-1.66, 0, -0.18), 0.4);
-  else if (name === "chest") fit(0.56, new THREE.Vector3(1.9, 0, -1.3), -0.35);
+  if (name === "apple") {
+    // a sphere touches at a point: its shadow is the overhang's, darkest at the touch
+    const h = fit(0.12, new THREE.Vector3(1.78, 0, -0.62), 0.8);
+    deskShadows.add({ x: 1.78, z: -0.62, hx: 0.05, hz: 0.05, h, near: 0.016, far: 0.026, core: 0.82 });
+  } else if (name === "goblet") shade(fit(0.15, new THREE.Vector3(1.5, 0, -0.78)), 0, { near: 0.012, far: 0.015 });
+  else if (name === "brass_pot") shade(fit(0.26, new THREE.Vector3(-1.66, 0, -0.18), 0.4), 0.4, { near: 0.012, far: 0.018, surface: "cloth" });
+  else if (name === "chest") shade(fit(0.56, new THREE.Vector3(1.9, 0, -1.3), -0.35), -0.35, { near: 0.012, far: 0.03 }, false);
   else if (name === "brass_vase") {
-    fit(0.36, new THREE.Vector3(-0.62, 0, -1.3), 0, true);
+    shade(fit(0.36, new THREE.Vector3(-0.62, 0, -1.3), 0, true), 0, { near: 0.012, far: 0.018 });
     const bunch = makeLavender({ stems: 30, len: 0.55, seed: 44, lying: false, spread: 0.55 });
     bunch.position.set(-0.62, 0.36 - 0.55 * 0.42 + 0.02, -1.3);
+    shadows(bunch, false);
     out.push(bunch);
   }
   return out;
@@ -1780,8 +1945,41 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
   lavender.rotation.y = Math.PI / 2 + 0.12;
   scene.add(lavender);
 
+  // every object's own shadow from the flame (see "shadows that radiate from the flame"); widths
+  // and darkness as docs/pilot/DESK_ART_DIRECTION.md §4 and §5 give them
+  const deskShadows = makeShadows(weak);
+  scene.add(deskShadows.mesh);
+  const shade = (spec, at = new THREE.Vector3(), turn = 0) => {
+    // a footprint given in an object's own frame (at its place, turned as it is)
+    const c = Math.cos(turn);
+    const s = Math.sin(turn);
+    return deskShadows.add({ ...spec, x: at.x + spec.x * c + spec.z * s, z: at.z - spec.x * s + spec.z * c, rot: turn + (spec.rot ?? 0) });
+  };
+  // the dish: a dark ring hugging it (the flame is above its own dish), no tail; the finger ring
+  // hovering over the wood
+  shade({ x: 0, z: 0, hx: 0.148, hz: 0.148, near: 0.018, far: 0.02, core: 0.82 }, CANDLE);
+  shade({ x: DISH + 0.025, z: 0, hx: 0.05, hz: 0.05, near: 0.012, far: 0.014, core: 0.32 }, CANDLE, candle.group.rotation.y);
+  // the runner: a soft line along both long edges and under the fringe
+  deskShadows.add({ x: runner.position.x, z: runner.position.z, hx: 1.85 + 0.06, hz: 0.31, r: 0.004, rot: runner.rotation.y, near: 0.012, far: 0.012, core: 0.35 });
+  // the inkwell on the cloth
+  shade({ x: 0, z: 0, hx: 0.098, hz: 0.098, h: 0.115, near: 0.012, far: 0.015, surface: "cloth" }, WELL);
+  // the key lies in the cloth: its bow, its shank, its bit
+  shade({ x: 0, z: 0, hx: 0.043, hz: 0.043, h: 0.018, near: 0.006, far: 0.006, surface: "cloth" }, key3.position, key3.rotation.y);
+  shade({ x: 0.12, z: 0, hx: 0.085, hz: 0.008, r: 0.006, h: 0.015, near: 0.006, far: 0.006, surface: "cloth" }, key3.position, key3.rotation.y);
+  shade({ x: 0.186, z: 0.022, hx: 0.018, hz: 0.023, r: 0.003, h: 0.012, near: 0.006, far: 0.006, surface: "cloth" }, key3.position, key3.rotation.y);
+  // the letter: tight under its flat middle, wider under the lifted flaps
+  shade({ x: 0, z: 0, hx: 0.3, hz: 0.225, r: 0.006, h: 0.02, near: 0.01, far: 0.012, flap: 0.02, core: 0.75 }, letter.position, letter.rotation.y);
+  // the lavender: along its stems (on the wood), and a soft one under the heads (on the runner)
+  shade({ x: 0.2, z: 0, hx: 0.21, hz: 0.014, h: 0.03, near: 0.008, far: 0.01, core: 0.6 }, lavender.position, lavender.rotation.y);
+  shade({ x: 0.34, z: 0, hx: 0.05, hz: 0.03, r: 0.03, h: 0.035, near: 0.02, far: 0.02, core: 0.45, surface: "cloth" }, lavender.position, lavender.rotation.y);
+  // the book sits: a crease round it, tight on the candle's side, wider away from it; its left
+  // half only while the front board lies on the desk (bookLies)
+  deskShadows.add({ x: 0.495, z: 0, hx: 0.575, hz: 0.75, r: 0.012, near: 0.012, far: 0.045, core: 0.75, surface: "cloth" });
+  const bookLeft = { x: -0.535, z: 0, hx: 0.535, hz: 0.75, r: 0.012, near: 0.012, far: 0.045, core: 0.75, surface: "cloth" };
+  const bookLeftAt = deskShadows.add(bookLeft);
+
   // the props already in (the rest come later, see place)
-  for (const [name, obj] of Object.entries(props)) if (obj) scene.add(...placeProp(name, obj, env));
+  for (const [name, obj] of Object.entries(props)) if (obj) scene.add(...placeProp(name, obj, env, deskShadows));
   mirrorRoom(scene, env);
 
   const dust = makeDust();
@@ -1795,9 +1993,19 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
     const y = 0.8;
     const sway = (Math.sin(t * 7.3 + y * 3) * 0.03 + Math.sin(t * 2.3) * 0.02 + Math.sin(t * 13.1 + 1.7) * 0.007) * y * y;
     deskTop.uniforms.uFlame.value.set(CANDLE.x + sway * 0.085, FLAME_Y, CANDLE.z);
+    deskShadows.breathe(f);
+  };
+  // the book's front board (book.cover, -PI closed .. 0 open): the crease under its half of the
+  // book shows as the board comes down onto the desk
+  let lies = null;
+  room.bookLies = (cover) => {
+    const k = Math.round(THREE.MathUtils.smoothstep(cover, -0.3, 0) * 20) / 20;
+    if (k === lies) return;
+    lies = k;
+    deskShadows.set(bookLeftAt, { ...bookLeft, core: bookLeft.core * k, hide: k === 0 });
   };
   // a prop that came after the room was built: the objects to compile and add (null: none)
-  room.place = (name, obj) => placeProp(name, obj, room.env);
+  room.place = (name, obj) => placeProp(name, obj, room.env, deskShadows);
   // a lost GL context given back: the environment map is a rendered texture (nothing to upload it
   // again from), so it is rendered anew and every material mirroring the old one takes the new one
   room.renewEnvironment = () => {
