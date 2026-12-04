@@ -2954,6 +2954,9 @@ async function init() {
   sound.preloadCore();
   sound.preloadTale(tales[state.tale].id);
   if (!state.intro) sound.arrive({ ...soundSpot(), how: "load" });
+  // the moment the book is ready and the veil begins to lift: what load time is measured to
+  // (prototypes/capture.mjs load)
+  performance.mark("book-ready");
   liftVeil();
   // every other picture now streams in behind the veil (prefetch puts the neighbours first)
   wantArt(artOrder());
