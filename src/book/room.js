@@ -728,7 +728,7 @@ function makeDust(count = 170) {
 // - the scan's colour is not used, only its grain: its detail over its own blurred self (a high
 //   mip) is laid over one even colour (the scan's own mean, a shade less saturated), so its
 //   half-unit blotches are gone; the same scan, small, is the micro-grain (pores in the colour,
-//   the normal and the roughness) that keeps it sharp up close;
+//   the normal and the roughness) that keeps it sharp up close (see bakeMicroGrain);
 // - the wax is satin, rougher where hands wear it, burnished on the front arris, dull in the
 //   dust at the back; pores and seams break the gleam into threads;
 // - the only gloss is the flame's own reflection (see "the flame in the wax"): the key, the
@@ -754,6 +754,9 @@ uniform vec3 uOak;
 uniform float uEnvSpec;
 uniform vec3 uFlame;   // the flame's heart, world (swaying with its tip)
 uniform float uFlameI; // its brightness in the wax (flicker and the intro's light in it)
+#ifndef DESK_WEAK
+uniform sampler2D uMicro; // the micro-grain (bakeMicroGrain)
+#endif
 float dHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
   q += dot(q, q.yzx + 33.33);
@@ -922,6 +925,16 @@ const DESK_HISTORY = /* glsl */ `
   }
 `;
 // the desk's colour, roughness and normal, computed once for the lighting that follows
+// The key, the glow and the moon light the wood but leave no gloss on it (the flame's own lobe is
+// the only one, see deskMaterial): three.js's direct light without its specular term, so the GGX
+// it would throw away is never worked out. The diffuse is three.js's own, to the bit.
+const DESK_DIRECT = /* glsl */ `
+void RE_Direct_Desk(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  vec3 irradiance = saturate(dot(geometryNormal, directLight.direction)) * directLight.color;
+  float dotVH = saturate(dot(geometryViewDir, normalize(directLight.direction + geometryViewDir)));
+  reflectedLight.directDiffuse += irradiance * BRDF_Lambert(material.diffuseContribution) * (1.0 - F_Schlick(material.specularColor, material.specularF90, dotVH));
+}
+`;
 const DESK_MAP = /* glsl */ `
   vec2 P = vDeskW.xz;
   float topF = smoothstep(0.6, 0.9, vDeskN.y);
@@ -938,10 +951,19 @@ const DESK_MAP = /* glsl */ `
   // (clamped: no single dark mark stands out enough to be found twice)
   float dGrain = clamp(dLum(dScan) / max(dLum(dSoft), 1e-4), 0.5, 1.6);
   vec2 dMicroUV = vec2(along.x / 0.45, along.y / 0.16) + bUV.yx * 7.0;
-  #ifndef DESK_WEAK
-  float dMicro = clamp(dLum(texture2D(map, dMicroUV).rgb) / max(dLum(textureLod(map, dMicroUV, 4.0).rgb), 1e-4), 0.3, 2.0);
-  #else
+  // the micro-grain, baked (bakeMicroGrain): its detail in r, its normal's tilt in g, b; where a
+  // pixel spans more than ~40 of its texels it has averaged out, and is not read at all
   float dMicro = 1.0;
+  vec2 dMicTilt = vec2(0.0);
+  #ifndef DESK_WEAK
+  vec2 dMdx = dFdx(dMicroUV);
+  vec2 dMdy = dFdy(dMicroUV);
+  float dMicK = 1.0 - smoothstep(0.04, 0.08, max(length(dMdx), length(dMdy)));
+  if (dMicK > 0.0) {
+    vec3 dMic = textureGrad(uMicro, dMicroUV, dMdx, dMdy).rgb;
+    dMicro = mix(1.0, clamp(dMic.r * 2.0, 0.3, 2.0), dMicK);
+    dMicTilt = (dMic.gb * 2.0 - 1.0) * dMicK;
+  }
   #endif
   // the oak: its own colour, a slow drift in tone along the grain, the scan's grain over it
   float dDrift = dNoise(vec2(P.x * 2.6, P.y * 7.0) + float(bi) * 13.0) - 0.5;
@@ -966,18 +988,20 @@ const DESK_MAP = /* glsl */ `
   vec3 dN1 = texture2D(normalMap, dUV).xyz * 2.0 - 1.0;
   vec2 dTilt = vec2(bUV.z * dN1.x, bUV.w * dN1.y) * 0.25;
   #ifndef DESK_WEAK
-  vec3 dN2 = texture2D(normalMap, dMicroUV).xyz * 2.0 - 1.0;
-  dTilt += dN2.xy * 0.25;
+  dTilt += dMicTilt * 0.25;
   // the ray flecks of quarter-sawn oak: pale dashes across the grain, in the wax only, so they
   // gleam as the reflection passes (faded out where a pixel is larger than a fleck)
+  // (and not worked out at all where they have faded)
   vec2 fc = vec2(P.x / 0.014, P.y / 0.034);
-  vec2 fi = floor(fc);
-  float fh = dHash(fi + float(bi) * 7.1);
-  vec2 ff = fract(fc) - vec2(0.2 + 0.6 * dHash(fi + 3.3), 0.5);
-  float fLen = 0.18 + 0.3 * fh;
   float fw = length(fwidth(fc));
-  float dFleck = step(0.72, fh) * (1.0 - smoothstep(0.08, 0.08 + fw, abs(ff.x))) * (1.0 - smoothstep(fLen, fLen + fw, abs(ff.y))) * (1.0 - smoothstep(0.3, 0.8, fw));
-  dRough -= 0.04 * dFleck;
+  if (fw < 0.8) {
+    vec2 fi = floor(fc);
+    float fh = dHash(fi + float(bi) * 7.1);
+    vec2 ff = fract(fc) - vec2(0.2 + 0.6 * dHash(fi + 3.3), 0.5);
+    float fLen = 0.18 + 0.3 * fh;
+    float dFleck = step(0.72, fh) * (1.0 - smoothstep(0.08, 0.08 + fw, abs(ff.x))) * (1.0 - smoothstep(fLen, fLen + fw, abs(ff.y))) * (1.0 - smoothstep(0.3, 0.8, fw));
+    dRough -= 0.04 * dFleck;
+  }
   #endif
   // the seams: a tight dark line, opening a little towards the ends, and a softened arris on each
   // side that turns towards the seam (the one facing the candle catches a hair of its light)
@@ -1021,6 +1045,61 @@ const DESK_MAP = /* glsl */ `
   vec3 dNW = normalize(mix(vDeskN, normalize(vec3(dTilt.x, 1.0, dTilt.y)), topF));
   diffuseColor.rgb = dCol;
 `;
+// The micro-grain, baked once from the scan when the room is built: its detail over its own blur
+// (r: the ratio / 2), as the shader once took it from two reads of the 2048 px scan, and its
+// normal's tilt (g, b), 512 px a side, so the desk reads it in one tap of a small texture (about
+// 15 ms, once). Its pixels stay in memory (a DataTexture), so a lost GL context gets it back.
+function bakeMicroGrain(wood) {
+  const N = 512;
+  const M = N - 1;
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = N;
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  const pixels = (img) => {
+    g.clearRect(0, 0, N, N);
+    g.drawImage(img, 0, 0, N, N);
+    return g.getImageData(0, 0, N, N).data;
+  };
+  const lin = new Float32Array(256).map((_, i) => (i <= 10 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
+  const col = pixels(wood.map.image);
+  const L = new Float32Array(N * N);
+  for (let i = 0, j = 0; i < N * N; i++, j += 4) L[i] = 0.2126 * lin[col[j]] + 0.7152 * lin[col[j + 1]] + 0.0722 * lin[col[j + 2]];
+  // its blur, the scan's mip 4 at this size: a 5 px box along each axis, wrapping, as running sums
+  const rows = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) {
+    const r = y * N;
+    let sum = L[r + M - 1] + L[r + M] + L[r] + L[r + 1] + L[r + 2];
+    for (let x = 0; x < N; x++) {
+      rows[r + x] = sum * 0.2;
+      sum += L[r + ((x + 3) & M)] - L[r + ((x - 2) & M)];
+    }
+  }
+  const soft = new Float32Array(N * N);
+  for (let x = 0; x < N; x++) {
+    let sum = rows[(M - 1) * N + x] + rows[M * N + x] + rows[x] + rows[N + x] + rows[2 * N + x];
+    for (let y = 0; y < N; y++) {
+      soft[y * N + x] = sum * 0.2;
+      sum += rows[((y + 3) & M) * N + x] - rows[((y - 2) & M) * N + x];
+    }
+  }
+  const nrm = pixels(wood.normal.image);
+  const data = new Uint8Array(N * N * 4);
+  for (let i = 0, j = 0; i < N * N; i++, j += 4) {
+    data[j] = Math.round(Math.min(2, Math.max(0.3, L[i] / (soft[i] + 1e-5))) * 127.5);
+    data[j + 1] = nrm[j];
+    data[j + 2] = nrm[j + 1];
+    data[j + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
 // The desk's material: MeshStandardMaterial with its colour, roughness and normal from DESK_MAP
 // and its light trimmed (see the head of this section). `weak`: no micro-grain or flecks.
 function deskMaterial(wood, weak) {
@@ -1029,6 +1108,7 @@ function deskMaterial(wood, weak) {
     uEnvSpec: { value: DESK.env },
     uFlame: { value: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z) },
     uFlameI: { value: DESK.gleam },
+    uMicro: { value: weak ? null : bakeMicroGrain(wood) },
   };
   const mat = new THREE.MeshStandardMaterial({ map: wood.map, normalMap: wood.normal, envMapIntensity: 0.22 });
   if (weak) mat.defines = { DESK_WEAK: "" };
@@ -1040,13 +1120,14 @@ function deskMaterial(wood, weak) {
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${DESK_GLSL}`)
       .replace("#include <map_fragment>", DESK_MAP)
+      .replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n${DESK_DIRECT}`)
+      .replace("#include <lights_fragment_begin>", "#undef RE_Direct\n#define RE_Direct RE_Direct_Desk\n#include <lights_fragment_begin>")
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(dRough, 0.3, 0.95);")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(dNW, 0.0)).xyz);")
       .replace(
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
         reflectedLight.indirectSpecular *= uEnvSpec;
-        reflectedLight.directSpecular *= 0.0;
         // the flame in the wax: its own specular lobe, from where it burns
         {
           vec3 fL = (viewMatrix * vec4(uFlame, 1.0)).xyz - geometryPosition;
