@@ -731,7 +731,7 @@ function makeLetter(parchmentImg) {
   const r = rng(5);
   const tear = Array.from({ length: 64 }, () => r());
   const deckle = (z, side) => {
-    const k = (z / H_ + 0.5) * 63;
+    const k = THREE.MathUtils.clamp((z / H_ + 0.5) * 63, 0, 63); // (z lands a hair past the ends)
     const n = tear[Math.floor(k)] + (tear[Math.min(63, Math.floor(k) + 1)] - tear[Math.floor(k)]) * (k % 1);
     return 0.002 + 0.004 * n + 0.0015 * Math.sin(z * 61 + side * 2) + 0.001 * Math.sin(z * 197);
   };
