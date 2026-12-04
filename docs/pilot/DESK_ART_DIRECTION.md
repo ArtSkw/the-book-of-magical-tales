@@ -56,6 +56,8 @@ object (§5).
 
 ## 3. The desk
 
+**Wood (changed by the author after the first build, see `docs/DECISIONS.md`):** the tone and value of the desk on `main` before this work, darker and warmer than the brown oak below; the hue range and the colour table are no longer gates, match the old desk's frames instead.
+
 **Wood.** European oak, riven and quarter-sawn, some 150 years in use, finished with beeswax and
 darkened by smoke and hands to a brown oak. Brown, not red: hue 24–32°, never below 20°. It must
 be clearly yellower than the madder runner, so the runner reads as cloth on wood.
@@ -266,7 +268,7 @@ At most one of these in the first build. The desk has ten things on it already.
 Frames: the two tablet frames above, the same two on a phone upright, and a close-up of every
 contact point.
 
-1. Wood hue is 24–32° in the lit zones (sample three points); it is visibly yellower than the runner.
+1. The wood's tone and value in the lit zones match the desk on `main` (sample the same three points in both); the boards and grain are sharper.
 2. No grain feature repeats within one frame, and no figure is wider than 0.4 units.
 3. Two board joints are visible in the opening frame as thin dark seams; neither touches the edge of the dish, the runner or the book.
 4. In the opening frame a broken, grain-threaded reflection of the flame lies between the candle and the runner; in two frames 0.3 s apart its brightness differs.

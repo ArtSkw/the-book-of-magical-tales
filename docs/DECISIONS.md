@@ -18,6 +18,11 @@ bibles and the prompt builders; this log keeps the why.
   Hard limits: no slower to load on a tablet (the critical path gets no more bytes; heavier assets
   stream in after the book opens and never pop in), the book's own light and colour unchanged, no
   post-processing, no new dependencies.
+  After the first build the author changed the colour: the brown oak came out too pale and
+  light. The desk keeps the darker, warm tone and value of the old desk (its tone was right, its
+  low-resolution, tiling texture was the problem); the boards, grain, wax, reflection, shadows
+  and marks stay. The micro-grain stays on tablets, kept as cheap as it can be. The scorch and the
+  scraped wax spot are softened, not removed.
 
 - **2026-11-19: Node 26 for CI and local work.** After the November 2026 Node security release
   (HIGH on 26.x, 24.x and 22.x) the author chose to move to the 26 LTS line. CI built on 22 and
