@@ -744,7 +744,7 @@ const DESK = {
   scan: [0.0878, 0.0291, 0.0076], // the scan's mean colour (textures/desk_diff), linear
   // the room's fill on the wood falls to `far` of itself away from the candle (half way at
   // `reach`), so the desk sinks into its corners as the old desk did
-  fill: { far: 0.4, reach: 1.2 },
+  fill: { far: 0.45, reach: 1.2 },
   env: 0.15, // the room's reflection in the wax, of what the material would take: a breath of it
   gleam: 0.32, // the flame's brightness in the wax (see "the flame in the wax")
   // the butterfly key over the shrinkage split (§3 mark 11), slid along x from (-1.38, 1.08) into
@@ -1143,7 +1143,7 @@ function deskMaterial(wood, weak) {
           fL *= inversesqrt(fD2);
           PhysicalMaterial fm = material;
           fm.roughness = max(material.roughness, 0.36); // satin, never a mirror
-          vec3 fS = saturate(dot(geometryNormal, fL)) * BRDF_GGX(fL, geometryViewDir, geometryNormal, fm) * vec3(1.0, 0.6, 0.32) * (uFlameI / fD2) * dGleam;
+          vec3 fS = saturate(dot(geometryNormal, fL)) * BRDF_GGX(fL, geometryViewDir, geometryNormal, fm) * vec3(1.0, 0.52, 0.24) * (uFlameI / fD2) * dGleam;
           reflectedLight.directSpecular += fS / (1.0 + fS * 0.9); // rolls off before it could clip
         }`
       );
@@ -1157,7 +1157,7 @@ function deskMaterial(wood, weak) {
 // dome with a wandering outline.
 function makeWaxDrops() {
   // thin wax takes the dark wood's colour through it: the candle's wax, much deeper
-  const mat = new THREE.MeshStandardMaterial({ color: 0x6e4428, roughness: 0.3, emissive: 0xff9a40, emissiveIntensity: 0.03 });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x5a3c26, roughness: 0.45, emissive: 0xff9a40, emissiveIntensity: 0.012 });
   const group = new THREE.Group();
   for (const [dx, dz, r, seed] of [
     [0.21, 0.06, 0.0175, 0.6],
