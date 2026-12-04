@@ -43,9 +43,10 @@
 //                       *At) are silent.
 //   gate=0              no "tap to open" gate: the intro plays on its own (as with actions=)
 //   dpr=1.5             pin the canvas resolution
+//   hd=1                the props' full detail fetched at once and swapped in view (room.js loadPropsHD)
 import * as THREE from "three";
 import { createBook, thicknessFor, sideProfile, leafSwing, W, D, BT, SQUARE, HINGE } from "./book.js";
-import { createRoom, loadProps, bakeMicroGrain, CANDLE } from "./room.js";
+import { createRoom, loadProps, loadPropsHD, bakeMicroGrain, CANDLE } from "./room.js";
 import { createPageArtist, makeGrain, PAGE_ASPECT, PAGE_UNITS_W, PAGE_UNITS_H, TEXT_MARGINS } from "./pageArt.js";
 import { allImageSources, spreadImage, normaliseImage } from "./pages.js";
 import { storyFor, ui } from "./story.js";
@@ -2637,6 +2638,7 @@ function endIntro() {
   showChrome();
   renderer.shadowMap.needsUpdate = true;
   sound.arrive(soundSpot()); // the first tale's opening theme, once the book lies open
+  propsHD();
 }
 function showChrome() {
   els.chrome.forEach((c) => c.classList.remove("hidden"));
@@ -2811,6 +2813,7 @@ function frame() {
     camera.lookAt(target);
   }
 
+  room.swapHD(camera, HD_NOW);
   renderer.render(scene, camera);
   if (renderer.shadowMap.needsUpdate && !state.turning && !state.riffle && !(state.intro && !state.intro.done)) renderer.shadowMap.needsUpdate = false;
   placeClasp(); // after the render: the camera's matrices are this frame's
@@ -2878,6 +2881,16 @@ async function placeLate(name, obj) {
   renderer.shadowMap.needsUpdate = true;
 }
 
+// The props' second wave (room.js loadPropsHD): their full detail, fetched once the book lies
+// open (endIntro), never on a weak device or with Save-Data on; each takes its place unseen.
+const HD_NOW = rp.get("hd") === "1";
+let hdWave = false;
+function propsHD(delay = 1500) {
+  if (hdWave || LOW || lean()) return;
+  hdWave = true;
+  setTimeout(() => loadPropsHD(BASE, (name, obj) => room.prepareHD(name, obj, camera)), delay);
+}
+
 async function init() {
   resize();
   loaded = await loadAll();
@@ -2894,6 +2907,7 @@ async function init() {
   room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, parchmentImg: loaded.parchment, props, shadowSize: LOW ? 1024 : 2048, weak: LOW });
   room.base = { key: room.key.intensity, glow: room.glow.intensity };
   for (const [name, p] of Object.entries(loaded.props)) if (!(name in props)) p.then((obj) => placeLate(name, obj));
+  if (HD_NOW) propsHD(0);
 
   syncTaleNav(); // the tale tabs first: pan reading measures its stops clear of them
   updatePageSize();
