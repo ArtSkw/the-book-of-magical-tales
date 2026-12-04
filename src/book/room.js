@@ -280,7 +280,7 @@ function makeCandle(env, tex) {
   // warm pool of light on the desk around the candle (painted, not computed)
   const pool2 = new THREE.Mesh(
     new THREE.PlaneGeometry(1.5, 1.5),
-    new THREE.MeshBasicMaterial({ map: radialTexture([[0, "rgba(255,170,90,0.3)"], [0.4, "rgba(255,140,60,0.09)"], [1, "rgba(255,120,40,0)"]]), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
+    new THREE.MeshBasicMaterial({ map: radialTexture([[0, "rgba(255,170,90,0.15)"], [0.4, "rgba(255,140,60,0.045)"], [1, "rgba(255,120,40,0)"]]), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
   );
   pool2.rotation.x = -Math.PI / 2;
   pool2.position.set(CANDLE.x, 0.003, CANDLE.z);
@@ -736,8 +736,8 @@ function makeDust(count = 170) {
 const DESK = {
   joints: [-1.2, -0.14, 0.96], // the seams between the four boards (z)
   pegX: 2.12,
-  oak: [0.24, 0.18, 0.11], // the wax-darkened oak, linear (tuned against §3's rendered colours)
-  fill: [0.6, 0.5, 0.38], // the room's fill on the wood: weaker, and warmer, as candlelight bounced off oak and plaster is
+  oak: [0.24, 0.193, 0.13], // the wax-darkened oak, linear (tuned against §3's rendered colours)
+  fill: [0.6, 0.52, 0.42], // the room's fill on the wood: weaker, and warmer, as candlelight bounced off oak and plaster is
   reach: 1.4, // the candle's light on the wood falls to half at this distance (see deskMaterial)
   env: 0.15, // the room's reflection in the wax, of what the material would take: a breath of it
   gleam: 0.4, // the flame's brightness in the wax (see "the flame in the wax")
@@ -814,27 +814,30 @@ const DESK_HISTORY = /* glsl */ `
       float w2 = 0.004 * (0.75 + 0.5 * dNoise(q2 * 60.0 + 4.0));
       float ring = dLine(abs(length(q1) - 0.065), w1, px) * (1.0 - smoothstep(0.35, 0.65, dot(normalize(q1), vec2(-0.5, 0.87))));
       ring = max(ring, dLine(abs(length(q2) - 0.065), w2, px) * (1.0 - smoothstep(0.35, 0.65, dot(normalize(q2), vec2(0.9, -0.44)))) * 0.85);
-      dCol *= mix(vec3(1.0), vec3(1.14, 1.12, 1.06), ring);
-      dRough = mix(dRough, 0.66, ring);
+      dCol *= mix(vec3(1.0), vec3(1.22, 1.2, 1.12), ring);
+      dRough = mix(dRough, 0.68, ring);
     }
     // 5 and 6: ink flicked from the pen past the runner's edge, five dots and one blot with a
     // thumb's smudge: iron-gall brown-black, crisp, a faint sheen, the blot darkest at its rim
     if (P.x > 1.19 && P.x < 1.6 && P.y > 0.39 && P.y < 0.54) {
       float ink = 0.0;
-      ink = max(ink, 1.0 - smoothstep(0.006 - px, 0.006 + px, length(P - vec2(1.22, 0.42))));
-      ink = max(ink, 1.0 - smoothstep(0.0045 - px, 0.0045 + px, length(P - vec2(1.27, 0.447))));
-      ink = max(ink, 1.0 - smoothstep(0.0035 - px, 0.0035 + px, length(P - vec2(1.315, 0.465))));
-      ink = max(ink, 1.0 - smoothstep(0.003 - px, 0.003 + px, length(P - vec2(1.37, 0.497))));
-      ink = max(ink, 1.0 - smoothstep(0.002 - px, 0.002 + px, length(P - vec2(1.42, 0.52))));
+      // drops drawn out along the flick (x: along it, y: across), spaced as they flew
+      mat2 fl = mat2(0.894, -0.447, 0.447, 0.894);
+      ink = max(ink, 1.0 - smoothstep(0.006 - px, 0.006 + px, length(fl * (P - vec2(1.22, 0.42)) * vec2(0.75, 1.0))));
+      ink = max(ink, 1.0 - smoothstep(0.004 - px, 0.004 + px, length(fl * (P - vec2(1.255, 0.441)) * vec2(0.6, 1.0))));
+      ink = max(ink, 1.0 - smoothstep(0.0032 - px, 0.0032 + px, length(fl * (P - vec2(1.318, 0.462)) * vec2(0.7, 1.0))));
+      ink = max(ink, 1.0 - smoothstep(0.0022 - px, 0.0022 + px, length(fl * (P - vec2(1.343, 0.483)) * vec2(0.55, 1.0))));
+      ink = max(ink, 1.0 - smoothstep(0.002 - px, 0.002 + px, length(P - vec2(1.42, 0.515))));
       vec2 q = P - vec2(1.52, 0.46);
-      float rb = length(q) + 0.0018 * sin(atan(q.y, q.x) * 5.0 + 1.3);
+      float qa = atan(q.y, q.x);
+      float rb = length(q) + 0.0016 * sin(qa * 3.0 + 1.3) + 0.001 * sin(qa * 7.0 + 0.4) + 0.0006 * sin(qa * 11.0 + 2.0);
       float blot = 1.0 - smoothstep(0.0175 - px, 0.0175 + px, rb);
       float rim = smoothstep(0.01, 0.017, rb);
       float sx = clamp(q.x / 0.06, 0.0, 1.0);
-      float smudge = step(0.0, q.x) * (1.0 - smoothstep(0.012 * (1.0 - 0.5 * sx) - px, 0.012 * (1.0 - 0.5 * sx) + 0.003, abs(q.y - 0.005 * sx))) * (1.0 - sx) * 0.6;
-      vec3 inkCol = vec3(0.012, 0.0075, 0.0055);
-      dCol = mix(dCol, inkCol * 3.0, smudge * (1.0 - blot));
-      dCol = mix(dCol, inkCol * mix(1.7, 1.0, rim), max(ink, blot));
+      float smudge = step(0.0, q.x) * (1.0 - smoothstep(0.012 * (1.0 - 0.5 * sx) - px, 0.012 * (1.0 - 0.5 * sx) + 0.003, abs(q.y - 0.005 * sx))) * (1.0 - sx * sx) * 0.75;
+      vec3 inkCol = vec3(0.03, 0.019, 0.014); // iron-gall brown-black (#1c1410 under this light), never black
+      dCol = mix(dCol, mix(dCol, inkCol, 0.6), smudge * (1.0 - blot));
+      dCol = mix(dCol, inkCol * mix(1.8, 0.8, rim), max(ink, blot));
       dRough = mix(dRough, 0.32, max(ink, blot));
       dPore *= 1.0 - max(ink, blot);
     }
@@ -883,17 +886,17 @@ const DESK_HISTORY = /* glsl */ `
         float key = 1.0 - smoothstep(-px, px, kd);
         // the split: a hairline crack, widest near the key, closing at its ends
         float sx = q.x < 0.0 ? -q.x / 0.62 : q.x / 0.38;
-        float sw = 0.0011 * (1.0 - smoothstep(0.55, 1.0, sx));
-        float split = dLine(abs(q.y - 0.0016 * sin(q.x * 23.0) - 0.0008 * sin(q.x * 71.0)), sw, px) * (1.0 - key);
+        float sw = 0.0005 * (1.0 - smoothstep(0.4, 1.0, sx)) * smoothstep(0.25, 0.45, dNoise(vec2(q.x * 40.0, 3.7)));
+        float split = dLine(abs(q.y - 0.0016 * sin(q.x * 23.0) - 0.0008 * sin(q.x * 71.0)), sw, px) * (1.0 - key) * 0.8;
         dSeam = max(dSeam, split * topF);
         if (key > 0.0) {
           vec2 kUV = vec2(q.y / 0.32, q.x / 0.12) + vec2(0.31, 0.57);
           float kG = clamp(dLum(texture2D(map, kUV).rgb) / max(dLum(textureLod(map, kUV, 5.0).rgb), 1e-4), 0.55, 1.5);
-          dCol = mix(dCol, uOak * vec3(0.7, 0.64, 0.58) * pow(kG, 0.7), key);
+          dCol = mix(dCol, uOak * BOARD_TONE[bi] * vec3(0.84, 0.78, 0.72) * pow(kG, 0.7), key);
           dRough = mix(dRough, 0.46, key);
           dPore *= 1.0 - key;
         }
-        dSeam = max(dSeam, dLine(abs(kd), 0.0005, px) * 0.75);
+        dSeam = max(dSeam, dLine(abs(kd), 0.0004, px) * 0.5);
       }
     }
     // 12: dust where no hand or sleeve goes: in the chest's lee, behind and to its right, and
@@ -1043,7 +1046,7 @@ function deskMaterial(wood, weak) {
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
         float dFall = 1.0 / (1.0 + dot(vDeskW.xz - DESK_CANDLE, vDeskW.xz - DESK_CANDLE) / (${DESK.reach.toFixed(2)} * ${DESK.reach.toFixed(2)}));
-        reflectedLight.directDiffuse *= dFall;
+        reflectedLight.directDiffuse *= dFall * vec3(0.88, 1.0, 1.16); // the candle's orange on oak, held at the spec's pool (§3)
         reflectedLight.indirectDiffuse *= uFill * mix(1.0, dFall, 0.6);
         reflectedLight.indirectSpecular *= uEnvSpec;
         reflectedLight.directSpecular *= 0.0;
@@ -1079,8 +1082,11 @@ function makeWaxDrops() {
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const a = Math.atan2(p.getZ(i), p.getX(i));
-      const k = r * (1 + 0.13 * Math.sin(a * 3 + seed) + 0.07 * Math.sin(a * 5 + seed * 2.3));
-      p.setXYZ(i, p.getX(i) * k, p.getY(i) * 0.004, p.getZ(i) * k * 0.88);
+      // a low dome that meets the wood at a shallow angle (wax spreads before it sets), not a
+      // squashed sphere standing up at its rim
+      const rho = Math.hypot(p.getX(i), p.getZ(i));
+      const k = r * (1 + 0.05 * Math.sin(a * 2 + seed) + 0.025 * Math.sin(a * 3 + seed * 2.3));
+      p.setXYZ(i, p.getX(i) * k, 0.0035 * (1 - rho * rho), p.getZ(i) * k * 0.9);
     }
     g.computeVertexNormals();
     const drop = new THREE.Mesh(g, mat);
@@ -1102,7 +1108,10 @@ function makeWaxDrops() {
 // its shape a rounded box drawn analytically (crisp at any distance, no texture). A shadow takes a
 // share of the light that is there, so it multiplies what is drawn under it ("70 % dark" keeps 30 %
 // of it), a little less in the red: the wood goes to umber, never to black.
-const SURFACE = { wood: 0.0009, cloth: 0.0042 }; // the decal's height: on the wood, or on the runner
+// the decal's height: just over the wood, or just over the runner (0.0016-0.0032), and under
+// anything lying on either (the letter from 0.002, the ribbons' silk); no polygon offset, which at a
+// grazing view would pull it over them
+const SURFACE = { wood: 0.0009, cloth: 0.0042 };
 const shadowVert = /* glsl */ `
 attribute vec4 aQuad;  // the quad's half size and centre, in the footprint's own frame
 attribute vec4 aFoot;  // the footprint's half size and corner radius; how much wider the core is on its z sides
@@ -1175,9 +1184,6 @@ function makeShadows(weak) {
     blendDst: THREE.ZeroFactor,
     blendSrcAlpha: THREE.ZeroFactor,
     blendDstAlpha: THREE.OneFactor,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -2,
   });
   const mesh = new THREE.InstancedMesh(geo, mat, SHADOWS_MAX);
   mesh.count = 0;
@@ -2156,11 +2162,16 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
   // the lavender: along its stems (on the wood), and a soft one under the heads (on the runner)
   shade({ x: 0.2, z: 0, hx: 0.21, hz: 0.014, h: 0.03, near: 0.008, far: 0.01, core: 0.6 }, lavender.position, lavender.rotation.y);
   shade({ x: 0.34, z: 0, hx: 0.05, hz: 0.03, r: 0.03, h: 0.035, near: 0.02, far: 0.02, core: 0.45, surface: "cloth" }, lavender.position, lavender.rotation.y);
-  // the book sits: a crease round it, tight on the candle's side, wider away from it; its left
+  // the book sits: a crease round it, tight on the candle's side, wider away from it, on the wood
+  // (under the ribbons lying there) and, where its ends cross the runner, on the cloth; its left
   // half only while the front board lies on the desk (bookLies)
-  deskShadows.add({ x: 0.495, z: 0, hx: 0.575, hz: 0.75, r: 0.012, near: 0.012, far: 0.045, core: 0.75, surface: "cloth" });
-  const bookLeft = { x: -0.535, z: 0, hx: 0.535, hz: 0.75, r: 0.012, near: 0.012, far: 0.045, core: 0.75, surface: "cloth" };
-  const bookLeftAt = deskShadows.add(bookLeft);
+  deskShadows.add({ x: 0.495, z: 0, hx: 0.575, hz: 0.75, r: 0.012, near: 0.012, far: 0.045, core: 0.75 });
+  deskShadows.add({ x: 1.065, z: 0.02, hx: 0.005, hz: 0.33, r: 0.002, near: 0.04, far: 0.04, core: 0.75, surface: "cloth" });
+  const bookLeft = [
+    { x: -0.535, z: 0, hx: 0.535, hz: 0.75, r: 0.012, near: 0.012, far: 0.045, core: 0.75 },
+    { x: -1.065, z: 0.02, hx: 0.005, hz: 0.33, r: 0.002, near: 0.012, far: 0.012, core: 0.75, surface: "cloth" },
+  ];
+  const bookLeftAt = bookLeft.map((b) => deskShadows.add(b));
 
   // the props already in (the rest come later, see place)
   for (const [name, obj] of Object.entries(props)) if (obj) scene.add(...placeProp(name, obj, env, deskShadows));
@@ -2186,7 +2197,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
     const k = Math.round(THREE.MathUtils.smoothstep(cover, -0.3, 0) * 20) / 20;
     if (k === lies) return;
     lies = k;
-    deskShadows.set(bookLeftAt, { ...bookLeft, core: bookLeft.core * k, hide: k === 0 });
+    bookLeft.forEach((b, i) => deskShadows.set(bookLeftAt[i], { ...b, core: b.core * k, hide: k === 0 }));
   };
   // a prop that came after the room was built: the objects to compile and add (null: none)
   room.place = (name, obj) => placeProp(name, obj, room.env, deskShadows);
