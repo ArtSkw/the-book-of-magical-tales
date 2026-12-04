@@ -950,7 +950,7 @@ const DESK_MAP = /* glsl */ `
   float dEdgeFront = smoothstep(1.49, 1.53, P.y) * (1.0 - smoothstep(1.3, 1.45, abs(P.x))) * smoothstep(0.1, 0.3, vDeskN.y);
   float dField = max(max(1.0 - smoothstep(-1.05, -0.95, P.y), smoothstep(1.45, 1.6, abs(P.x))), 1.0 - smoothstep(0.5, 0.7, distance(P, vec2(${CANDLE.x.toFixed(2)}, ${CANDLE.z.toFixed(2)}))));
   float dRough = mix(0.5, 0.43, dField);
-  dRough += (texture2D(roughnessMap, dUV).g - 0.72) * 0.12;
+  dRough += (1.0 - dGrain) * 0.1; // the dark grain a little rougher: the gleam follows it
   // pores: dark in the grain, matt
   float dPore = (1.0 - smoothstep(0.55, 0.82, dMicro)) * 0.7 + (1.0 - smoothstep(0.45, 0.7, dGrain)) * 0.5;
   dRough = mix(dRough, 0.9, clamp(dPore, 0.0, 1.0));
@@ -1023,7 +1023,7 @@ function deskMaterial(wood, weak) {
     uFlame: { value: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z) },
     uFlameI: { value: DESK.gleam },
   };
-  const mat = new THREE.MeshStandardMaterial({ map: wood.map, normalMap: wood.normal, roughnessMap: wood.rough, envMapIntensity: 0.22 });
+  const mat = new THREE.MeshStandardMaterial({ map: wood.map, normalMap: wood.normal, envMapIntensity: 0.22 });
   if (weak) mat.defines = { DESK_WEAK: "" };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -1263,14 +1263,14 @@ function makeDeskBase(wood, env, tex, top) {
   const g = new THREE.Group();
   const grain = (rx, ry, rot = 0) => {
     const o = {};
-    for (const k of ["map", "normal", "rough"]) {
+    for (const k of ["map", "normal"]) {
       const t = wood[k].clone();
       t.repeat.set(rx, ry);
       t.rotation = rot;
       t.needsUpdate = true;
       o[k] = t;
     }
-    return indirectOnly(new THREE.MeshStandardMaterial({ map: o.map, normalMap: o.normal, roughnessMap: o.rough, roughness: 1.1, color: 0x9c8270, envMapIntensity: 0.3 }));
+    return indirectOnly(new THREE.MeshStandardMaterial({ map: o.map, normalMap: o.normal, roughness: 0.8, color: 0x9c8270, envMapIntensity: 0.3 }));
   };
   const IN = 0.08; // the apron stands this far in from the top's edges
   const AH = 0.36; // its height under the top
@@ -2036,7 +2036,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, props = {}, sha
 
   // desk: four waxed oak boards with a rounded front edge that catches the light (see "the desk top")
   const wood = tex.wood;
-  for (const t of [wood.map, wood.normal, wood.rough]) {
+  for (const t of [wood.map, wood.normal]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
   }

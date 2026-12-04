@@ -511,7 +511,7 @@ async function loadAll() {
   const tx = (name, srgb = true) => loadTex(T + name + ".webp", srgb);
   const [textures, images_] = await Promise.all([
     Promise.all([
-      tx("desk_diff"), tx("desk_nor", false), tx("desk_rough", false),
+      tx("desk_diff"), tx("desk_nor", false), // the desk's roughness comes from its grain (room.js)
       tx("leather_diff"), tx("leather_nor", false), tx("leather_rough", false),
       tx("boardin_diff"), tx("boardin_nor", false), tx("boardin_orm", false),
       tx("spine_diff"), tx("spine_nor", false), tx("spine_orm", false),
@@ -523,7 +523,7 @@ async function loadAll() {
   ]);
   // the desk's own textures are in (on a slow line they had its whole width): now the props
   const props = loadProps(BASE);
-  const [wood, woodN, woodR, lea, leaN, leaR, binC, binN, binO, spC, spN, spO, brC, brR, paperN, weaveN, runner, feather, chamberWall] = textures;
+  const [wood, woodN, lea, leaN, leaR, binC, binN, binO, spC, spN, spO, brC, brR, paperN, weaveN, runner, feather, chamberWall] = textures;
   const [parchment, coverArt] = images_;
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   for (const t of [binC, binN, binO, spC, spN, spO, paperN]) t.anisotropy = aniso;
@@ -532,7 +532,7 @@ async function loadAll() {
   const fontsOk = await fontsReady;
   if (!fontsOk) console.warn("[book] EB Garamond not usable in canvas yet; pages will be redrawn when it arrives");
   return {
-    wood: { map: wood, normal: woodN, rough: woodR },
+    wood: { map: wood, normal: woodN },
     book: {
       leather: { map: lea, normal: leaN, rough: leaR },
       boardIn: { map: binC, normal: binN, orm: binO },
