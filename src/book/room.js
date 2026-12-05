@@ -1940,29 +1940,39 @@ function makeDeskBase(wood, env, tex, top) {
 
 // ---------- the chamber behind the desk ----------
 // The desk stands in a small, low room: worn oak floorboards about 76 cm below the desk top
-// (FLOOR) and, a metre behind the desk, the far wall (WALL_Z) with a hearth at floor level, low
-// shelves, a chest and a door. The opening camera looks down over the desk, so above its far edge
-// it sees only the base of that wall (in landscape) and the floor behind and beside the desk (in
-// portrait), the top fifth to third of the frame; the reading pose sees none of it. So the room
-// is painted rather than built: the wall is a painting (tex.chamberWall, prompts/room-wall.txt,
-// softly out of focus); the floor is drawn here, small on purpose, so the GPU's magnification
-// blurs it like depth of field. Both are unlit (they carry their own light), dim, and fade into
-// the dark at their edges. The painting's own fire is alive (see "the living hearth": its flames
-// lick and sway, its embers glow, sparks rise, the stone round it flickers), a soft glow over the
-// hearth and its pool on the floor flicker with it, a slower fire than the candle's, and the whole
-// room comes up with the candle as the veil lifts.
+// (FLOOR) and, a metre behind the desk, the far wall (WALL_Z) with a hearth at floor level, a low
+// bookcase with a lantern on it, a cloak and a staff in the shadow. The opening camera looks down
+// over the desk, so above its far edge it sees only the base of that wall (in landscape) and the
+// floor behind and beside the desk (in portrait), the top fifth to third of the frame; the
+// reading pose sees none of it. So the room is painted rather than built: the wall is a painting
+// (tex.chamberWall, prompts/room-wall.txt, softly out of focus); the floor is drawn here, small
+// on purpose, so the GPU's magnification blurs it like depth of field. Both are unlit (they carry
+// their own light), dim, and fade into the dark at their edges. The painting's own fire is alive
+// (see "the living hearth": its flames lick and sway, its embers glow, sparks rise, the stone
+// round it flickers), a soft glow over the hearth and its pool on the floor flicker with it, a
+// slower fire than the candle's, and the whole room comes up with the candle as the veil lifts.
 // Until the painting exists, the wall is drawn here too (the same layout, in plain shapes).
 export const FLOOR = -2.8;
 const WALL_Z = -5.4;
-// The wall plane carries the painting at its own 3:2: 12.6 x 8.4 units (about 3.4 x 2.3 m),
+// The wall plane carries the painting of the lower wall (spec §6: painted at 1536 x 1024 over
+// 8.4 x 5.6 units, about 2.3 x 1.5 m, and only its lower 704 rows kept): 8.4 x 3.85 units,
 // placed for what the openings actually see of it: in landscape the wall from about 1.0 to 2.2
 // units above the floor (the desk hides the rest), in portrait from the floor to about 0.9, both
 // round x = 0. So the hearth (left in the painting) stands at x = 0, and the painting's floor
 // line (`floor`, up from its bottom edge) sits `lift` above the 3D floor: the fire then shows
 // just over the desk's far edge in landscape, the hearth's stones and its glow in portrait; the
-// painted boards below the line read as floor.
-const WALL = { x0: -2.4, x1: 10.2, h: 8.4, floor: 0.125, lift: 0.35 };
-const HEARTH = { u: 0.19, v: 0.22 }; // the fire's bright centre in the painting (bake_room.py: from its left, from its bottom)
+// painted boards below the line read as floor (the painting's bottom edge just under the 3D
+// floor, never a slit between them).
+const WALL = { x0: -2.6, x1: 5.8, h: 3.85, floor: 0.182, lift: 0.68 };
+const HEARTH = { u: 0.31, v: 0.297 }; // the fire's bright centre in the painting (bake_room.py: from its left, from its bottom)
+// The hearth and the lantern in the painting's texels (x from the left, y up from its bottom), as
+// bake_room.py prints them: the fire's bright heart, the hanging kettle (centre and radii, as
+// bake_room_fire.py keeps it still), the lantern's flame and its size against the first
+// painting's lantern; `k`, this painting's texels a unit over the first painting's (12.6 units
+// wide): the flames' licks, the embers' grain, the sparks and the light's reach round the fire
+// keep their size in the room.
+const HEARTH_TX = { fire: [476, 209], kettle: [476, 334, 78, 64], lantern: [950, 564, 2.2], k: 1.5 };
+const glf = (n) => Number(n).toFixed(2);
 const ROOM = { dim: 0.6 }; // how much of its own light the painted room keeps
 // Drawn at w x h and kept at `soft` of that (antialiased and a little soft); seen magnified, the
 // smooth sampling below (smoothSampled) blurs it on like a lens out of focus.
@@ -2029,7 +2039,7 @@ function smoothSampled(mat) {
 // the flames (R, ramped from the logs to the tips), the embers (G) and the stone, the hearth's step
 // and the boards the fire lights (B). In the flames the painting is sampled a little off its place
 // by noise rising through them, so tongues lick upwards and the fire sways most at its tips, the
-// logs hardly at all, the kettle and the andirons never; brighter tongues run up through it, and
+// logs hardly at all, the kettle never; brighter tongues run up through it, and
 // a flame's colour follows its heat (yellower as it flares, redder as it sinks). The embers glow
 // and fade where they lie; the stone and the floor before the hearth brighten and dim with the
 // fire, the light shifting a little from side to side. A few sparks rise from the sides of the
@@ -2041,8 +2051,12 @@ function smoothSampled(mat) {
 // A weak device (createRoom `weak`) keeps the flicker only: the same breathing light, nothing
 // licking or rising, no noise in its shader (a cheaper program, ~10 % over the plain wall's).
 // Reduced motion: a slow, shallow breath, nothing moving.
-const FIRE = { u: 64 / 1536, v: 0, w: 512 / 1536, h: 512 / 1024 }; // the painting's rectangle the mask covers (bake_room_fire.py)
+const FIRE = { u: 92 / 1536, v: 0, w: 768 / 1536, h: 648 / 704 }; // the painting's rectangle the mask covers (bake_room_fire.py)
 const HEARTH_GLSL = /* glsl */ `
+#define H_FIRE vec2(${glf(HEARTH_TX.fire[0])}, ${glf(HEARTH_TX.fire[1])})
+#define H_K ${glf(HEARTH_TX.k)}
+#define H_LANTERN vec2(${glf(HEARTH_TX.lantern[0])}, ${glf(HEARTH_TX.lantern[1])})
+#define H_LANTERN_K ${glf(HEARTH_TX.lantern[2])}
 uniform sampler2D uFireMask;
 uniform vec4 uFireRect;
 uniform float uTime;
@@ -2074,20 +2088,20 @@ vec3 hHeat(float k) {
   return k * (1.0 + vec3(0.0, 0.3, 0.8) * (k - 1.0));
 }
 #ifdef HEARTH_LICK
-// where in the painting a flame's texel is taken from, in texels (xy): broad tongues and finer
-// licks rising through the fire at their own pace, mostly from below (the flame reaching up); z:
-// how far a tongue reaches here, which also brightens it
+// where in the painting a flame's texel is taken from, in the first painting's texels (xy; s too):
+// broad tongues and finer licks rising through the fire at their own pace, mostly from below (the
+// flame reaching up); z: how far a tongue reaches here, which also brightens it
 vec3 hLick(vec2 s, float t) {
   float a = hNoise(vec2(s.x / 15.0, s.y / 20.0 - t * 2.2));
   float b = hNoise(vec2(s.x / 7.0 + 17.0, s.y / 10.0 - t * 4.6));
   float c = hNoise(vec2(s.x / 18.0 + 41.0, s.y / 15.0 - t * 2.7));
   return vec3((a - 0.5) * 5.0 + (b - 0.5) * 1.6, -(c - 0.4) * 6.5, c);
 }
-// the sparks, soft as the painting is (sigma ~1.7 texels)
+// the sparks, soft as the painting is (sigma ~1.7 of the first painting's texels)
 vec3 hSparks(vec2 s) {
   float acc = 0.0;
   for (int i = 0; i < 3; i++) {
-    vec2 d = s - uSparks[i].xy;
+    vec2 d = (s - uSparks[i].xy) / H_K;
     acc += exp(-dot(d, d) * 0.17) * uSparks[i].z;
   }
   return vec3(1.0, 0.42, 0.12) * acc;
@@ -2104,8 +2118,8 @@ const HEARTH_MAP = /* glsl */ `
   float hK = uFire;
   #ifdef HEARTH_LICK
   if (hM.r * uLick > 0.004) {
-    vec3 hD = hLick(hS, uTime);
-    hUv += hD.xy * (hM.r * uLick) / hTex;
+    vec3 hD = hLick(hS / H_K, uTime);
+    hUv += hD.xy * H_K * (hM.r * uLick) / hTex;
     hK += (hD.z - 0.5) * 0.5 * hM.r * uLick;
   }
   #endif
@@ -2115,29 +2129,28 @@ const HEARTH_MAP = /* glsl */ `
     float hFlame = smoothstep(0.03, 0.3, hL) * smoothstep(0.0, 0.25, hM.r);
     float hE = uEmber;
     #ifdef HEARTH_LICK
-    if (hM.g * uLick > 0.004) hE = hBreath(hS / vec2(9.0, 6.0), uTime * 0.45);
+    if (hM.g * uLick > 0.004) hE = hBreath(hS / (vec2(9.0, 6.0) * H_K), uTime * 0.45);
     #endif
     hC.rgb *= mix(vec3(1.0), hHeat(hK), hFlame);
     hC.rgb *= mix(vec3(1.0), hHeat(1.0 + (uFire - 1.0) * 0.5 + (hE - 0.5) * 0.5), hM.g);
-    hC.rgb *= mix(vec3(1.0), hHeat(1.0 + (uFire - 1.0) * 0.9 + dot(hS - vec2(292.0, 224.0), uFireTilt)), hM.b);
+    hC.rgb *= mix(vec3(1.0), hHeat(1.0 + (uFire - 1.0) * 0.9 + dot((hS - H_FIRE) / H_K, uFireTilt)), hM.b);
   }
   #ifdef HEARTH_LICK
-  if (uLick > 0.0 && abs(hS.x - 292.0) < 95.0 && hS.y > 235.0 && hS.y < 362.0) hC.rgb += hSparks(hS) * uFireOn; // where they fly
+  vec2 hF = (hS - H_FIRE) / H_K;
+  if (uLick > 0.0 && abs(hF.x) < 95.0 && hF.y > 11.0 && hF.y < 138.0) hC.rgb += hSparks(hS) * uFireOn; // where they fly
   #endif
   // the hearth burnt low is the second light, not the first (spec §6): its flames and embers
   // deeper and dimmer than the candle's, the stone and plaster it lights dimmer round it
   hC.rgb *= mix(vec3(1.0), vec3(0.8, 0.58, 0.42), max(hM.r, hM.g) * uFireOn);
-  vec2 hNear = (hS - vec2(292.0, 224.0)) / vec2(250.0, 190.0);
+  vec2 hNear = (hS - H_FIRE) / (vec2(250.0, 190.0) * H_K);
   hC.rgb *= 1.0 - 0.38 * exp(-dot(hNear, hNear));
   // the lantern on the bookcase, the third flame: a soft disc and a faint pool on the plaster,
   // nearly still (lanternBreath)
-  vec2 hLq = hS - vec2(597.0, 436.0);
+  vec2 hLq = (hS - H_LANTERN) / H_LANTERN_K;
   float hLd = dot(hLq, hLq);
   hC.rgb += uLantern * (vec3(1.0, 0.62, 0.26) * (0.35 * exp(-hLd / 50.0) + 0.05 * exp(-hLd / 900.0)) + vec3(0.5, 0.26, 0.1) * 0.05 * exp(-dot(hLq * vec2(0.8, 1.2), hLq * vec2(0.8, 1.2)) / 9000.0));
-  // a little firelit air: the darkest plaster lifted towards warm umber, the painting's own
-  // vignette left dark
-  vec2 hEdge = min(vMapUv, 1.0 - vMapUv);
-  hC.rgb = max(hC.rgb, vec3(0.042, 0.022, 0.012) * smoothstep(0.03, 0.14, min(hEdge.x * 1.5, hEdge.y)));
+  // (the firelit air, the darkest plaster lifted towards warm umber, is in the painting itself:
+  // bake_room.py)
   diffuseColor *= hC;
 #endif`;
 // the wall's material: the painting sampled smooth, its hearth alive (`lick`: the flames move;
@@ -2208,7 +2221,8 @@ function hearthFlicker(t, motion) {
 }
 // The sparks (the wall's shader draws them, uSparks): three slots of uneven length, a spark in most
 // (some stay dark: no rhythm to count), each rising from a side of the fire and out round the
-// kettle as it fades; one passing behind the kettle is hidden by it. In the painting's texels, y up.
+// kettle as it fades; one passing behind the kettle is hidden by it. In the painting's texels, y up
+// (paths drawn in the first painting's, scaled by HEARTH_TX.k).
 const smooth01 = (a, b, x) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return k * k * (3 - 2 * k);
@@ -2227,9 +2241,10 @@ function hearthSparks(t, out, on) {
     const r1 = hash1(n * 12.9898 + i * 78.233);
     const r2 = hash1(n * 39.3468 + i * 11.135 + 5);
     const side = r1 < 0.5 ? -1 : 1;
-    const x = 292 + side * (30 + r2 * 18 + l * l * 28) + Math.sin(l * 7 + r1 * 6.3) * 3;
-    const y = 248 + l * (50 + r3 * 50);
-    const behind = smooth01(0.85, 1.1, Math.hypot((x - 287) / 52, (y - 298) / 47));
+    const { fire: [fx, fy], kettle: [kx, ky, krx, kry], k } = HEARTH_TX;
+    const x = fx + k * (side * (30 + r2 * 18 + l * l * 28) + Math.sin(l * 7 + r1 * 6.3) * 3);
+    const y = fy + k * (24 + l * (50 + r3 * 50));
+    const behind = smooth01(0.85, 1.1, Math.hypot((x - kx) / krx, (y - ky) / kry));
     // brightest once clear of the flames, against the dark brick
     out[i].set(x, y, smooth01(0, 0.2, l) * (1 - l) ** 1.3 * (0.45 + 0.55 * r2) * behind);
   }
@@ -2404,14 +2419,23 @@ function floorTexture(x0, x1, z0, z1) {
   });
 }
 
-// The far wall in plain shapes, laid out as the painting is (prompts/room-wall.txt): plaster
-// between oak posts under a beam, the hearth, a low bookcase, a chest with a cloak, the round-
-// topped door at the right, a small night window high up.
+// The far wall in plain shapes, laid out as the painting is (prompts/room-wall.txt, the lower
+// wall): plaster between oak posts, the stone hearth with its kettle and a stack of logs, a low
+// bookcase with a lantern on it, a cloak and a staff in the shadow at the right.
 function wallSketch() {
-  return softTex(384, 256, 0.42, (g, w, h) => {
+  const asp = (WALL.x1 - WALL.x0) / WALL.h;
+  return softTex(384, Math.round(384 / asp), 0.42, (g, w, h) => {
     const rnd = rng(5);
     const U = (u) => u * w;
-    const Vb = (v) => h - (v + WALL.floor - 0.04) * h; // v up from the floor line (drawn at 0.04)
+    const V = (v) => h - v * h; // v up from the painting's bottom edge, as HEARTH
+    const arch = (cx, spring, bottom, r) => {
+      g.beginPath();
+      g.arc(cx, V(spring), r, Math.PI, 0);
+      g.lineTo(cx + r, V(bottom));
+      g.lineTo(cx - r, V(bottom));
+      g.closePath();
+      g.fill();
+    };
     const base = g.createLinearGradient(0, 0, 0, h);
     base.addColorStop(0, "#2a160b");
     base.addColorStop(0.7, "#5a3519");
@@ -2419,78 +2443,58 @@ function wallSketch() {
     g.fillStyle = base;
     g.fillRect(0, 0, w, h);
     g.fillStyle = "#1e1008";
-    for (const u of [0.05, 0.23, 0.45, 0.66, 0.97]) g.fillRect(U(u) - 5, 0, 10, h);
-    g.fillRect(0, 0, w, 14);
+    for (const u of [0.04, 0.97]) g.fillRect(U(u) - 8, 0, 16, h);
     g.fillStyle = "#3a2010";
-    g.fillRect(0, Vb(0.04), w, h * 0.04); // the floor strip
-    // the window, high up
-    g.fillStyle = "#1c2a44";
-    g.beginPath();
-    g.arc(U(0.16), Vb(0.72), 16, Math.PI, 0);
-    g.lineTo(U(0.16) + 16, Vb(0.56));
-    g.lineTo(U(0.16) - 16, Vb(0.56));
-    g.fill();
-    // the hearth: a dark round mouth, the fire, logs
-    const [hx, hy] = [U(HEARTH.u), h - HEARTH.v * h];
+    g.fillRect(0, V(WALL.floor), w, WALL.floor * h); // the floor strip
+    // the hearth: a stone arch, a dark round mouth, the fire, the kettle; logs stacked at its left
+    const [hx, hy] = [U(HEARTH.u), V(HEARTH.v)];
+    const fr = (0.413 - 0.192) * 0.5 * w; // the mouth's half width
     g.fillStyle = "#5c4a3a";
-    g.beginPath();
-    g.arc(hx, Vb(0.2), 40, Math.PI, 0);
-    g.lineTo(hx + 40, Vb(0.04));
-    g.lineTo(hx - 40, Vb(0.04));
-    g.fill();
+    arch(hx, 0.45, WALL.floor, fr * 1.6);
     g.fillStyle = "#140a05";
-    g.beginPath();
-    g.arc(hx, Vb(0.2), 30, Math.PI, 0);
-    g.lineTo(hx + 30, Vb(0.04));
-    g.lineTo(hx - 30, Vb(0.04));
-    g.fill();
-    const fire = g.createRadialGradient(hx, hy, 0, hx, hy, 40);
-    fire.addColorStop(0, "rgba(255,176,96,0.9)");
-    fire.addColorStop(0.3, "rgba(220,110,40,0.7)");
-    fire.addColorStop(1, "rgba(200,80,20,0)");
+    arch(hx, 0.45, 0.236, fr);
+    const fire = g.createRadialGradient(hx, hy, 0, hx, hy, fr);
+    fire.addColorStop(0, "rgba(255,150,70,0.9)");
+    fire.addColorStop(0.3, "rgba(210,96,32,0.7)");
+    fire.addColorStop(1, "rgba(200,72,15,0)");
     g.fillStyle = fire;
-    g.fillRect(hx - 44, hy - 44, 88, 88);
+    g.fillRect(hx - fr, hy - fr, 2 * fr, 2 * fr);
+    g.fillStyle = "#24140c";
+    g.beginPath();
+    g.ellipse(hx, V(0.474), 0.051 * w, 0.075 * h, 0, 0, Math.PI * 2);
+    g.fill();
     g.fillStyle = "#3a2414";
-    for (let k = 0; k < 4; k++) g.fillRect(hx + 46 + (k % 2) * 6, Vb(0.04) - 6 - k * 6, 22, 6);
-    // the low bookcase with its books
-    const [b0, b1, bt] = [U(0.5), U(0.62), Vb(0.42)];
+    for (let k = 0; k < 4; k++) g.fillRect(U(0.03) + (k % 2) * 8, V(WALL.floor) - 10 - k * 10, U(0.1), 9);
+    // the low bookcase with its books, the lantern on top
+    const [b0, b1, bt] = [U(0.485), U(0.837), V(0.749)];
     g.fillStyle = "#24140a";
-    g.fillRect(b0, bt, b1 - b0, Vb(0.04) - bt);
-    for (const s of [0.06, 0.18, 0.3]) {
-      let x = b0 + 3;
-      while (x < b1 - 6) {
-        const bw = 3 + rnd() * 5;
-        const bh = 14 + rnd() * 10;
-        g.fillStyle = ["#5a2a1c", "#3e4a2c", "#6a4a24", "#2c3a4a", "#7a5a30"][Math.floor(rnd() * 5)];
-        g.fillRect(x, Vb(s) - bh, bw, bh);
+    g.fillRect(b0, bt, b1 - b0, V(WALL.floor) - bt);
+    for (const s of [0.24, 0.5]) {
+      let x = b0 + 6;
+      while (x < b1 - 10) {
+        const bw = 4 + rnd() * 6;
+        const bh = (0.13 + rnd() * 0.08) * h;
+        g.fillStyle = ["#5a2a1c", "#3e4a2c", "#6a4a24", "#4a2a20", "#7a5a30"][Math.floor(rnd() * 5)];
+        g.fillRect(x, V(s) - bh, bw, bh);
         x += bw + 1;
       }
     }
     g.fillStyle = "#c08a3a";
-    g.fillRect(U(0.55), bt - 12, 8, 12); // the lantern
-    // the chest, a cloak on it, a staff
-    g.fillStyle = "#3a2312";
-    g.fillRect(U(0.68), Vb(0.2), U(0.1), h * 0.16);
-    g.fillStyle = "#5a1e16";
-    g.fillRect(U(0.69), Vb(0.22), U(0.08), h * 0.03);
+    g.fillRect(U(0.618) - 5, bt - 18, 10, 18); // the lantern
+    // the cloak on its peg and the staff, half lost in the dark
+    g.fillStyle = "#3a1410";
+    g.fillRect(U(0.85), V(0.9), U(0.08), h * 0.7);
     g.fillStyle = "#2a180c";
-    g.fillRect(U(0.8), Vb(0.6), 3, h * 0.56);
-    // the door, round-topped, in shadow
-    g.fillStyle = "#170c06";
-    g.beginPath();
-    g.arc(U(0.89), Vb(0.62), 26, Math.PI, 0);
-    g.lineTo(U(0.89) + 26, Vb(0.04));
-    g.lineTo(U(0.89) - 26, Vb(0.04));
-    g.fill();
+    g.fillRect(U(0.94), V(0.85), 4, h * 0.67);
     // the fire's warmth on the plaster, and the dark at the edges
-    const warm = g.createRadialGradient(hx, hy, 0, hx, hy, w * 0.45);
+    const warm = g.createRadialGradient(hx, hy, 0, hx, hy, w * 0.3);
     warm.addColorStop(0, "rgba(255,150,70,0.22)");
     warm.addColorStop(1, "rgba(255,150,70,0)");
     g.globalCompositeOperation = "lighter";
     g.fillStyle = warm;
     g.fillRect(0, 0, w, h);
     g.globalCompositeOperation = "source-over";
-    const v = g.createRadialGradient(w * 0.5, h * 0.8, h * 0.3, w * 0.5, h * 0.8, w * 0.7);
+    const v = g.createRadialGradient(w * 0.4, h * 0.7, h * 0.4, w * 0.4, h * 0.7, w * 0.62);
     v.addColorStop(0, "rgba(11,6,4,0)");
     v.addColorStop(1, "rgba(11,6,4,0.9)");
     g.fillStyle = v;
