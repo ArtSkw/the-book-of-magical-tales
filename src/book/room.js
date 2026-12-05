@@ -2052,6 +2052,7 @@ uniform float uLick;  // 1: the flames move; 0: they only breathe (reduced motio
 uniform vec2 uFireTilt; // the fire's light leaning to one side, per texel from its heart
 uniform vec3 uSparks[3]; // where the sparks are (texels) and how bright (hearthSparks)
 uniform float uFireOn; // 0 -> 1 as the mask comes in
+uniform float uLantern; // the lantern's breath, about 1 (lanternBreath)
 float hHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
   q += dot(q, q.yzx + 33.33);
@@ -2123,6 +2124,20 @@ const HEARTH_MAP = /* glsl */ `
   #ifdef HEARTH_LICK
   if (uLick > 0.0 && abs(hS.x - 292.0) < 95.0 && hS.y > 235.0 && hS.y < 362.0) hC.rgb += hSparks(hS) * uFireOn; // where they fly
   #endif
+  // the hearth burnt low is the second light, not the first (spec §6): its flames and embers
+  // deeper and dimmer than the candle's, the stone and plaster it lights dimmer round it
+  hC.rgb *= mix(vec3(1.0), vec3(0.8, 0.58, 0.42), max(hM.r, hM.g) * uFireOn);
+  vec2 hNear = (hS - vec2(292.0, 224.0)) / vec2(250.0, 190.0);
+  hC.rgb *= 1.0 - 0.38 * exp(-dot(hNear, hNear));
+  // the lantern on the bookcase, the third flame: a soft disc and a faint pool on the plaster,
+  // nearly still (lanternBreath)
+  vec2 hLq = hS - vec2(597.0, 436.0);
+  float hLd = dot(hLq, hLq);
+  hC.rgb += uLantern * (vec3(1.0, 0.62, 0.26) * (0.35 * exp(-hLd / 50.0) + 0.05 * exp(-hLd / 900.0)) + vec3(0.5, 0.26, 0.1) * 0.05 * exp(-dot(hLq * vec2(0.8, 1.2), hLq * vec2(0.8, 1.2)) / 9000.0));
+  // a little firelit air: the darkest plaster lifted towards warm umber, the painting's own
+  // vignette left dark
+  vec2 hEdge = min(vMapUv, 1.0 - vMapUv);
+  hC.rgb = max(hC.rgb, vec3(0.042, 0.022, 0.012) * smoothstep(0.03, 0.14, min(hEdge.x * 1.5, hEdge.y)));
   diffuseColor *= hC;
 #endif`;
 // the wall's material: the painting sampled smooth, its hearth alive (`lick`: the flames move;
@@ -2138,6 +2153,7 @@ function livingHearth(mat, mask, lick) {
     uFireTilt: { value: new THREE.Vector2() },
     uSparks: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
     uFireOn: { value: 0 },
+    uLantern: { value: 1 },
   };
   mat.dithering = true;
   if (lick) mat.defines = { HEARTH_LICK: "" };
@@ -2180,6 +2196,11 @@ function noise1(x) {
   const i = Math.floor(x);
   const f = x - i;
   return hash1(i) + (hash1(i + 1) - hash1(i)) * f * f * (3 - 2 * f);
+}
+// The lantern's breath: nearly still, slow and on its own period (the candle quick, the hearth
+// slow, the lantern almost still: three flames, three rhythms); reduced motion: shallower still
+function lanternBreath(t, motion) {
+  return motion ? 1 + 0.035 * Math.sin((t * Math.PI * 2) / 7.3) + 0.015 * (noise1(t * 0.21 + 5) - 0.5) : 1 + 0.015 * Math.sin((t * Math.PI * 2) / 11);
 }
 function hearthFlicker(t, motion) {
   if (!motion) return 1 + 0.06 * (noise1(t * 0.3) - 0.5);
@@ -2242,13 +2263,16 @@ function floorTexture(x0, x1, z0, z1) {
     const k = w / (x1 - x0); // px a unit
     const px = (x) => (x - x0) * k;
     const pz = (z) => (z - z0) * k;
-    // ---- albedo: worn oak boards along the wall, each its own brown, grain, knots, seams
+    // ---- albedo: worn oak boards running towards the viewer, each its own brown, grain, knots,
+    // seams (drawn along x, turned a quarter onto z)
     g.fillStyle = "#4a2c18";
     g.fillRect(0, 0, w, h);
     const bw = 0.38 * k; // about 10 cm
-    for (let y = 0; y < h; y += bw) {
+    g.save();
+    g.setTransform(0, 1, -1, 0, w, 0);
+    for (let y = 0; y < w; y += bw) {
       let x = -rnd() * 4 * k;
-      while (x < w) {
+      while (x < h) {
         const len = (2.6 + rnd() * 4.4) * k;
         g.fillStyle = `hsl(${21 + rnd() * 8}, ${44 + rnd() * 14}%, ${31 + rnd() * 11}%)`;
         g.fillRect(x, y, len, bw);
@@ -2267,10 +2291,11 @@ function floorTexture(x0, x1, z0, z1) {
         x += len;
       }
       g.fillStyle = "rgba(12,5,2,0.75)"; // the seam between two boards, and the worn edge beside it
-      g.fillRect(0, y - 1.5, w, 3);
+      g.fillRect(0, y - 1.5, h, 3);
       g.fillStyle = "rgba(255,205,150,0.06)";
-      g.fillRect(0, y + 1.5, w, 2);
+      g.fillRect(0, y + 1.5, h, 2);
     }
+    g.restore();
     // ---- the hearth rug: a madder border with an ochre guard line and a running lozenge, a
     // terracotta field with a stepped medallion, fringed short ends, worn paler here and there
     const R = { x: 0.7, z: -3.65, a: 1.9, b: 0.85 };
@@ -2366,7 +2391,7 @@ function floorTexture(x0, x1, z0, z1) {
     l.fillStyle = under;
     l.fillRect(0, 0, w, h);
     l.globalCompositeOperation = "source-over";
-    shade(0, -0.4, 2.7, 1.6, 0.34);
+    shade(0, -0.4, 2.7, 1.6, 0.5); // under the desk
     const edge = l.createRadialGradient(px(0.6), pz(-1.6), 3.0 * k, px(0.6), pz(-1.6), 9.6 * k);
     edge.addColorStop(0, "rgba(0,0,0,0)");
     edge.addColorStop(1, "rgba(0,0,0,0.94)");
@@ -2512,9 +2537,15 @@ function makeChamber(tex, weak) {
   const firePool = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 3.2), glowMat(0.12));
   firePool.rotation.x = -Math.PI / 2;
   firePool.position.set(hx, FLOOR + 0.01, WALL_Z + 1.1);
-  group.add(floor, wall, fireGlow, firePool);
+  // the fire's long soft reflection in the worn boards before the hearth, drawn out towards the
+  // viewer as a light on a dull floor is, breathing with the fire
+  const fireStreak = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 5.6), glowMat(0.055));
+  fireStreak.material.color.setRGB(1, 0.72, 0.5);
+  fireStreak.rotation.x = -Math.PI / 2;
+  fireStreak.position.set(hx, FLOOR + 0.012, WALL_Z + 3.0);
+  group.add(floor, wall, fireGlow, firePool, fireStreak);
   const mats = [floor.material, wall.material];
-  const base = { glow: fireGlow.material.opacity, pool: firePool.material.opacity };
+  const base = { glow: fireGlow.material.opacity, pool: firePool.material.opacity, streak: fireStreak.material.opacity };
   // t: seconds (frozen for review: still=1&t=); light: the room's share of the candle coming up
   // (the intro), 0..1; motion: false with reduced motion
   function update(t, light = 1, motion = true) {
@@ -2523,10 +2554,12 @@ function makeChamber(tex, weak) {
     for (const m of mats) m.color.setScalar(k);
     fireGlow.material.opacity = base.glow * f * light;
     firePool.material.opacity = base.pool * f * light;
+    fireStreak.material.opacity = base.streak * f * light;
     if (hearth) {
       fire.updated = true;
       hearth.uTime.value = t;
       hearth.uFire.value = f;
+      hearth.uLantern.value = lanternBreath(t, motion) * light;
       hearth.uEmber.value = noise1(t * (motion ? 0.45 : 0.15) + 7);
       hearth.uLick.value = motion && !weak ? 1 : 0;
       // the light on the stone leans as the fire does: ~±3 % across the hearth
