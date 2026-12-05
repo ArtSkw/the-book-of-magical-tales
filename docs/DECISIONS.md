@@ -31,6 +31,9 @@ bibles and the prompt builders; this log keeps the why.
   to where the opening frame shows them; the cooler lavender violet (`#5e5684`, dried lavender
   read as straw in candlelight) stays; the full-detail props swap in only while off screen, with
   no cross-fade.
+  The chamber: the author chose the new Codex painting of the lower wall (lens-blurred, cropped
+  to the band the camera sees) over the old one, and asked for one more variant with the bookcase
+  lower so the lantern shows in the tablet's landscape opening frame.
 
 - **2026-11-19: Node 26 for CI and local work.** After the November 2026 Node security release
   (HIGH on 26.x, 24.x and 22.x) the author chose to move to the 26 LTS line. CI built on 22 and
