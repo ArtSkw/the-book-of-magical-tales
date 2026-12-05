@@ -210,21 +210,25 @@ function makeRun(prof, mat, { a0, s0 = 0, len, w0, wander = 0, lift = 0.95, bead
   return new THREE.Mesh(geo, mat);
 }
 
-// a puddle of wax set on a dish: thin, flat, its edge uneven; a: its angle round the stem, r: how far out
-function waxPuddle(a, r, mat) {
+// a thin tongue of wax set on a dish, flowed out from where a drop fell: its inner end under the
+// drop (r0 from the stem), wider and thicker there, thinning and narrowing outwards, following the
+// dish's slope; a: its angle round the stem; y(r): the dish's floor at r
+function waxPuddle(a, r0, len, mat, y) {
   const g = new THREE.SphereGeometry(1, 40, 8, 0, Math.PI * 2, 0, Math.PI / 2);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
-    const t = Math.atan2(p.getZ(i), p.getX(i));
-    const k = 1 + 0.18 * Math.sin(t * 2 + a) + 0.1 * Math.sin(t * 3 + 1.3) + 0.06 * Math.sin(t * 5 + a * 2);
-    const rho = Math.hypot(p.getX(i), p.getZ(i));
-    p.setXYZ(i, p.getX(i) * k * 0.016, 0.0022 * (1 - Math.pow(rho, 6)), p.getZ(i) * k * 0.012);
+    const x = p.getX(i);
+    const z = p.getZ(i);
+    const t = (x + 1) / 2; // 0 at the inner end, 1 at the outer
+    const rho = Math.hypot(x, z);
+    const edge = 1 + 0.12 * Math.sin(Math.atan2(z, x) * 3 + a) + 0.06 * Math.sin(Math.atan2(z, x) * 5 + 1.3);
+    const r = r0 + t * len * edge;
+    const w = (0.0085 - 0.004 * t) * edge;
+    const lat = z * w;
+    p.setXYZ(i, Math.cos(a) * r - Math.sin(a) * lat, y(r) + 0.0016 * (1 - 0.6 * t) * Math.max(0, 1 - Math.pow(rho, 4)), Math.sin(a) * r + Math.cos(a) * lat);
   }
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat);
-  m.position.set(Math.cos(a) * r, 0.0212, Math.sin(a) * r);
-  m.rotation.y = -a;
-  return m;
+  return new THREE.Mesh(g, mat);
 }
 
 function makeCandle(env, tex) {
@@ -301,8 +305,23 @@ function makeCandle(env, tex) {
   const RUNS = [
     [0.3, 0.16, 0.0048], [1.25, 0.07, 0.004], [2.05, 0.2, 0.0055], [2.9, 0.05, 0.0036], [3.7, 0.12, 0.0045], [4.55, 0.2, 0.005], [5.4, 0.09, 0.004],
   ];
-  // the socket cup's outside, from its lip to its lower edge, for the runs that overflow it
-  const OVER = [[0.06, 0.119], [0.066, 0.1195], [0.07, 0.11], [0.064, 0.0995]];
+  // wax that ran over the socket's lip lies in the pillar's shadow (the candle casts none, so it is
+  // darkened here); wax on the dish is a thin film: the brass shows through it, it catches the
+  // flame as a wet gleam
+  const shadedWax = new THREE.MeshStandardMaterial({ color: 0x4a3b2c, roughness: 0.5 });
+  const filmEdge = canvasTex(4, 64, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h / 2); // the middle (top row) to the rim (middle row)
+    gr.addColorStop(0, "#fff");
+    gr.addColorStop(0.45, "#fff");
+    gr.addColorStop(1, "#000");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+  }, { srgb: false });
+  const filmWax = new THREE.MeshStandardMaterial({ color: 0xd9b88a, roughness: 0.2, transparent: true, opacity: 0.5, alphaMap: filmEdge, depthWrite: false });
+  const dishY = (r) => 0.0003 + (r < 0.07 ? 0.022 + (0.07 - r) * 0.357 : 0.022 - (r - 0.07) * 0.0923); // the holder's profile: the stem's foot, the dish's floor
+  // from the pillar's foot across the gap to the socket's lip, over it and down the cup's outside to
+  // its lower edge, for the runs that overflow it
+  const OVER = [[0.0545, 0.1135], [0.06, 0.1185], [0.066, 0.1205], [0.07, 0.11], [0.064, 0.0995]];
   for (const [a0, len0, w0] of RUNS) {
     const top = TOP - 0.013 - r() * 0.006; // below the lowest of the melted rim
     const len = Math.min(len0, top - 0.112);
@@ -314,17 +333,12 @@ function makeCandle(env, tex) {
       // it filled the socket and spilt over the lip: a short run down the cup to a drop hanging
       // from its lower edge, and on the dish below, where the drops fell, a puddle
       const a = a0 + wander * Math.sin(2.2);
-      group.add(makeRun(OVER, wax, { a0: a, len: 0.028, w0: w0 * 0.9, wander: 0.02, lift: 0.7, bead: 0.5 }));
-      group.add(waxPuddle(a, 0.075, wax));
+      group.add(makeRun(OVER, shadedWax, { a0: a, len: 0.037, w0: w0 * 0.8, wander: 0.02, lift: 0.6, bead: 0.5 }));
+      group.add(waxPuddle(a, 0.066, 0.034, filmWax, dishY));
     }
   }
-  // a little spilt wax on the dish and in the socket
-  const spill = new THREE.Mesh(new THREE.CylinderGeometry(0.0595, 0.0595, 0.008, 64), wax);
-  spill.position.y = 0.111;
-  group.add(spill);
-  const puddle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.004, 48), wax);
-  puddle.position.set(DISH * 0.6, 0.024, 0.04);
-  group.add(puddle);
+  // an older spill on the dish, as thin and clear as the others
+  group.add(waxPuddle(0.35, 0.088, 0.04, filmWax, dishY));
   const wick = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.002, 0.034, 12), new THREE.MeshBasicMaterial({ color: 0x1a120c }));
   wick.position.y = TOP - 0.004;
   wick.rotation.z = 0.12;
@@ -885,32 +899,71 @@ function makeSealingSet(env, tex) {
   g.add(drip);
   // the brass seal: a turned handle lying on its side, its face (the rosette cut in) to the reader
   const brass = brassMaterial(tex, env, { repeat: 0.6 });
-  const prof = [[0, 0], [0.0125, 0], [0.0128, 0.006], [0.0085, 0.009], [0.0065, 0.016], [0.0075, 0.03], [0.0105, 0.042], [0.0115, 0.05], [0.0085, 0.057], [0.004, 0.059], [0, 0.059]].map(([r, y]) => new THREE.Vector2(r, y));
+  const FACE = 0.0108; // the flat of the face; a bevel round it to the body
+  const prof = [[0, 0], [FACE, 0], [0.0124, 0.0013], [0.0128, 0.006], [0.0085, 0.009], [0.0065, 0.016], [0.0075, 0.03], [0.0105, 0.042], [0.0115, 0.05], [0.0085, 0.057], [0.004, 0.059], [0, 0.059]].map(([r, y]) => new THREE.Vector2(r, y));
   const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 96), brass);
-  const face = canvasTex(128, 128, (cx, w, h) => {
-    cx.fillStyle = "#fff";
-    cx.fillRect(0, 0, w, h);
-    cx.fillStyle = "rgba(70,40,12,0.8)"; // cut lines: shadowed brass, not ink
+  // its face: a rosette cut into the brass (an intaglio: it stands up in the wax), inside a cut
+  // border. The cuts' sloping walls catch the flame (a bump map from the cut's depth), their floors
+  // are in shade and duller than the polished face
+  const rosette = (cx, w, ink, soft) => {
+    const k = w / 128;
+    cx.filter = soft ? `blur(${(1.6 * k).toFixed(1)}px)` : "none";
+    cx.fillStyle = ink;
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + 0.3;
       cx.beginPath();
-      cx.ellipse(64 + Math.cos(a) * 17, 64 + Math.sin(a) * 17, 13, 6.5, a, 0, Math.PI * 2);
+      cx.ellipse((64 + Math.cos(a) * 19) * k, (64 + Math.sin(a) * 19) * k, 14 * k, 6.5 * k, a, 0, Math.PI * 2);
       cx.fill();
     }
     cx.beginPath();
-    cx.arc(64, 64, 6, 0, Math.PI * 2);
+    cx.arc(64 * k, 64 * k, 6.5 * k, 0, Math.PI * 2);
     cx.fill();
-    cx.lineWidth = 3;
-    cx.strokeStyle = "rgba(70,40,12,0.8)";
+    cx.lineWidth = 4 * k;
+    cx.strokeStyle = ink;
     cx.beginPath();
-    cx.arc(64, 64, 44, 0, Math.PI * 2);
+    cx.arc(64 * k, 64 * k, 52 * k, 0, Math.PI * 2);
     cx.stroke();
+    cx.filter = "none";
+  };
+  const D = 256;
+  let cut = null; // the cut's depth, 1 on the face, 0 at the bottom of a cut
+  const depth = canvasTex(D, D, (cx, w, h) => {
+    cx.fillStyle = "#fff";
+    cx.fillRect(0, 0, w, h);
+    rosette(cx, w, "#000", true);
+    cut = cx.getImageData(0, 0, w, h).data;
+  }, { srgb: false });
+  // the cut's walls lit as the flame finds them (it stands to the face's left), the far walls
+  // and the cut floors in shade: the relief reads even where the bump is below a pixel
+  const LX = -0.8;
+  const LY = -0.6;
+  const shade = canvasTex(D, D, (cx, w, h) => {
+    const img = cx.createImageData(w, h);
+    const H = (x, y) => cut[(Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 4] / 255;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const lit = -((H(x + 2, y) - H(x - 2, y)) * LX + (H(x, y + 2) - H(x, y - 2)) * LY) * 1.6;
+        const v = THREE.MathUtils.clamp(0.5 + 0.26 * H(x, y) + lit, 0.16, 1);
+        const o = (y * w + x) * 4;
+        img.data[o] = v * 255;
+        img.data[o + 1] = v * 236;
+        img.data[o + 2] = v * 214;
+        img.data[o + 3] = 255;
+      }
+    cx.putImageData(img, 0, 0);
   });
+  const dull = canvasTex(128, 128, (cx, w, h) => {
+    cx.fillStyle = "rgb(97,97,97)"; // roughness ~0.38 on the lapped face (green channel)
+    cx.fillRect(0, 0, w, h);
+    rosette(cx, w, "rgb(160,160,160)", true);
+  }, { srgb: false });
   const faceMat = brassMaterial(tex, env, { repeat: 0.2 });
-  faceMat.map = face; // the cut lines dark in the bright face
-  faceMat.roughnessMap = null;
-  faceMat.roughness = 0.4;
-  const faceDisc = new THREE.Mesh(new THREE.CircleGeometry(0.0123, 64), faceMat);
+  faceMat.map = shade;
+  faceMat.roughnessMap = dull;
+  faceMat.roughness = 1;
+  faceMat.bumpMap = depth;
+  faceMat.bumpScale = 3;
+  const faceDisc = new THREE.Mesh(new THREE.CircleGeometry(FACE, 64), faceMat);
   faceDisc.rotation.x = Math.PI / 2;
   faceDisc.position.y = -0.0002;
   const seal = new THREE.Group();
