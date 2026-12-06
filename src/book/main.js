@@ -2902,7 +2902,8 @@ async function placeLate(name, obj) {
 }
 
 // The props' second wave (room.js loadPropsHD): their full detail, fetched once the book lies
-// open (endIntro), never on a weak device or with Save-Data on; each takes its place unseen.
+// open (endIntro; without the intro, once it is ready), never on a weak device or with Save-Data
+// on; each takes its place unseen.
 const HD_NOW = rp.get("hd") === "1";
 let hdWave = false;
 function propsHD(delay = 1500) {
@@ -3004,6 +3005,7 @@ async function init() {
   // (prototypes/capture.mjs load)
   performance.mark("book-ready");
   liftVeil();
+  if (!state.intro) propsHD(); // (with the intro, once the book lies open: endIntro)
   // every other picture now streams in behind the veil (prefetch puts the neighbours first)
   wantArt(artOrder());
   // review aid: the measured body size at the reading pose, readable without a running frame loop
