@@ -147,12 +147,13 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
     if (z < at.wallZ + 0.1 && p < 0.25) for (let k = 0; k < 3; k++) out[k] = lerp(out[k], POST[k], smooth01(0.25, 0, p));
     return out;
   };
-  // how much each flame's flicker reaches a point (§3.5): the fire to 7 units, the lantern to 2.5,
-  // the candle to 8 on the left wall and the left bay only
+  // how much each flame's flicker reaches a point (§3.5): the fire to 7 units, the lantern to 2.5;
+  // the candle on the left wall and the left bay only, whole out to the left wall's nearest point
+  // (6.8 units from the flame) and gone by 8, so that its answer there can be seen (LIVE)
   const flamesAt = (x, y, z) => [
     Math.max(0, 1 - Math.hypot(x - fire.x, y - fire.y, z - fire.z) / 7),
     Math.max(0, 1 - Math.hypot(x - lantern.x, y - lantern.y, z - lantern.z) / 2.5),
-    x <= BOX.x0 + 1e-3 || (z < at.wallZ + 0.1 && x < wall.x0) ? Math.max(0, 1 - Math.hypot(x - flame.x, y - flame.y, z - flame.z) / 8) : 0,
+    x <= BOX.x0 + 1e-3 || (z < at.wallZ + 0.1 && x < wall.x0) ? smooth01(8, 6.8, Math.hypot(x - flame.x, y - flame.y, z - flame.z)) : 0,
   ];
 
   // ---- the shell: quads on grids, each with its own four vertices (a painted cell and its unpainted
@@ -235,13 +236,16 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
   geo.setIndex(index);
   geo.computeBoundingSphere();
   // the flames' live light (§3.5): colour = painting x dim x (1 + 0.10 wFire (f - 1) + 0.05 wLantern
-  // (l - 1) + 0.04 wCandle (c - 1)); uOn: the atlas fading in over the vertex colours
+  // (l - 1) + 0.39 wCandle (c - 1)); uOn: the atlas fading in over the vertex colours. The candle's
+  // flicker (main.js) swings at most 0.15 either side of 1, so its answer on the left wall is at
+  // most 6 % of the wall's value (the spec's 0.04, with its weight falling off linearly to 8 units,
+  // left 0.1 % there: never seen)
   const uniforms = { uFire: { value: 1 }, uLantern: { value: 1 }, uCandle: { value: 1 }, uOn: { value: 0 }, uShow: { value: 1 } };
   const LIVE_VERTEX = /* glsl */ `
 attribute vec3 flames;
 uniform float uFire, uLantern, uCandle;
 varying float vLive;`;
-  const LIVE = "vLive = 1.0 + 0.10 * flames.x * (uFire - 1.0) + 0.05 * flames.y * (uLantern - 1.0) + 0.04 * flames.z * (uCandle - 1.0);";
+  const LIVE = "vLive = 1.0 + 0.10 * flames.x * (uFire - 1.0) + 0.05 * flames.y * (uLantern - 1.0) + 0.39 * flames.z * (uCandle - 1.0);";
   // Weak devices and Save-Data never get the atlas: no map, so the shader never samples one. On the
   // full tier a 1 x 1 stand-in holds its place until it comes (the program then stays the same).
   const stand = weak ? null : new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
