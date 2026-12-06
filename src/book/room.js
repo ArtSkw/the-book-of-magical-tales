@@ -2372,6 +2372,7 @@ const smooth01 = (a, b, x) => {
   return k * k * (3 - 2 * k);
 };
 function hearthSparks(t, out, on) {
+  const { fire: [fx, fy], kettle: [kx, ky, krx, kry], k } = HEARTH_TX;
   for (let i = 0; i < out.length; i++) {
     const ph = t / (2.3 + 0.83 * i) + i * 0.37;
     const n = Math.floor(ph);
@@ -2385,7 +2386,6 @@ function hearthSparks(t, out, on) {
     const r1 = hash1(n * 12.9898 + i * 78.233);
     const r2 = hash1(n * 39.3468 + i * 11.135 + 5);
     const side = r1 < 0.5 ? -1 : 1;
-    const { fire: [fx, fy], kettle: [kx, ky, krx, kry], k } = HEARTH_TX;
     const x = fx + k * (side * (30 + r2 * 18 + l * l * 28) + Math.sin(l * 7 + r1 * 6.3) * 3);
     const y = fy + k * (24 + l * (50 + r3 * 50));
     const behind = smooth01(0.85, 1.1, Math.hypot((x - kx) / krx, (y - ky) / kry));
