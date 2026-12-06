@@ -2752,13 +2752,22 @@ export function loadProps(base) {
 }
 // The props in full detail (prototypes/book/tools/props_hd.sh: full meshes, 1K textures, meshopt),
 // a second wave the caller starts once the book lies open; the brass pot has none (its light file
-// is all it needs). Resolves each one as it comes.
+// is all it needs). Resolves each one as it comes. Nothing is fetched unless the decoder (WebAssembly,
+// see the CSP in vite.config.js) starts; one that fails is said in the console, the light one stays.
 const PROPS_HD = ["chest", "brass_vase", "goblet", "apple"];
 export function loadPropsHD(base, each) {
-  const loader = Promise.all([gltfLoader(), import("three/examples/jsm/libs/meshopt_decoder.module.js")]).then(([l, { MeshoptDecoder }]) => l.setMeshoptDecoder(MeshoptDecoder));
+  const loader = Promise.all([gltfLoader(), import("three/examples/jsm/libs/meshopt_decoder.module.js")]).then(([l, { MeshoptDecoder }]) =>
+    MeshoptDecoder.ready.then(() => l.setMeshoptDecoder(MeshoptDecoder))
+  );
   // one after another, the biggest first: they never crowd a page's pictures off the line
   return PROPS_HD.reduce(
-    (prev, name) => prev.then(() => loader.then((l) => l.loadAsync(`${base}assets/book3d/models/hd/${name}.glb`)).then((g) => each(name, g.scene), () => {})),
+    (prev, name) =>
+      prev.then(() =>
+        loader
+          .then((l) => l.loadAsync(`${base}assets/book3d/models/hd/${name}.glb`))
+          .then((g) => each(name, g.scene))
+          .catch((e) => console.warn(`[book] the ${name} in full detail did not come`, e))
+      ),
     Promise.resolve()
   );
 }

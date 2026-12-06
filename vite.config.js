@@ -3,7 +3,9 @@ import { defineConfig } from "vite";
 
 // Content-Security-Policy for the built page (GitHub Pages sets no headers, so it goes in a meta
 // tag). Everything is self-hosted; the one inline script, the loader's language, is allowed by its
-// hash. Build only: the dev server injects its own client and HMR socket.
+// hash. 'wasm-unsafe-eval' lets the page compile WebAssembly and nothing more (no eval of JS): the
+// props' full detail is decoded by meshopt's WebAssembly decoder (src/book/room.js loadPropsHD).
+// Build only: the dev server injects its own client and HMR socket.
 const csp = {
   name: "csp",
   apply: "build",
@@ -15,7 +17,7 @@ const csp = {
       );
       const policy = [
         "default-src 'self'",
-        `script-src 'self' ${hashes.join(" ")}`,
+        `script-src 'self' 'wasm-unsafe-eval' ${hashes.join(" ")}`,
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob:",
         "media-src 'self' data: blob:",
