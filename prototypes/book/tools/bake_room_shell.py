@@ -9,7 +9,7 @@
 #   bayL    room-bay-left.png   the bay left of the hearth's, x -8..-2.6 (bake_room_bay.py left)
 #   upperC  room-upper-c.png    the upper part of the hearth's bay, y 1.03..2.78 (bake_room.py lens)
 #   bayR    room-bay-right.png  the bay right of the hearth's, x 5.8..9 (bake_room_bay.py right)
-#   sideL   room-side-left.png  the left side wall, z 7.5..-5.4 left to right (bake_room_bay.py side-left)
+#   sideL   room-side-left-b.png  the left side wall, z 7.5..-5.4 left to right (bake_room_bay.py side-left)
 #   sideR   room-side-right.png the right side wall, z -5.4..7.5 left to right (bake_room_bay.py side-right)
 import os
 import sys
@@ -27,7 +27,7 @@ SLOTS = {
     "upperC": dict(rect=(0, 720, 806, 168), units=(8.4, 1.7497), grid=(18, 5), src="room-upper-c.png"),
     "bayR": dict(rect=(526, 0, 307, 712), units=(3.2, 7.4207), grid=(8, 16), src="room-bay-right.png"),
     # (the side walls at 64 a unit, §3.3; their grids about a unit a cell, as the shell's lattice there)
-    "sideL": dict(rect=(841, 0, 826, 474), units=(12.9, 7.4), grid=(14, 9), src="room-side-left.png"),
+    "sideL": dict(rect=(841, 0, 826, 474), units=(12.9, 7.4), grid=(14, 9), src="room-side-left-b.png"),
     "sideR": dict(rect=(841, 482, 826, 474), units=(12.9, 7.4), grid=(14, 9), src="room-side-right.png"),
 }
 
