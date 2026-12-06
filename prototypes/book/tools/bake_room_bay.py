@@ -63,15 +63,17 @@ PANELS = {
     # edge) to the corner with bay L (its right edge, where bay L's shelves come round); its painted
     # beam at the ceiling; falling into the dark towards the front
     "side-left": dict(raw="room-side-left.png", wall="left", u=(7.5, -5.4), y=(FLOOR, CEIL), tpu=64,
-                      row_floor=926, cols=(0, 1536), corner="right", corner_w=0.35, gain=0.6,
+                      row_floor=926, cols=(0, 1536), corner="right", corner_w=0.35, gain=0.5,
                       front=(0.5, 7.0, 0.6),
                       # from its review: the scroll ends' dark centres filled, so they blur to soft
                       # blobs and never to pairs of rings (eyes in the dark); the rim on the corner
                       # post's left face (lit from the wrong side) down to the post; the bare plaster
                       # panel, the brightest broad area, down by a quarter; its red brought a little
                       # toward bay L's; the shelves at the corner lifted as bay L's are, so they come
-                      # round it
-                      fill=(770, 1320, 180, 900, 15, 0.7), dim=[(1318, 1329, 0, 1024, 0.4), (318, 692, 140, 930, 0.75)],
+                      # round it. In T4 and T8 (the app) its scrolls still read as a bright grid of
+                      # blobs: its exposure (0.5) and the scrolls' contrast (0.55) brought down to the
+                      # right wall's, the quietest in the room, as the candle stands before it
+                      fill=(770, 1320, 180, 900, 15, 0.55), dim=[(1318, 1329, 0, 1024, 0.4), (318, 692, 140, 930, 0.75)],
                       sat=1.08, lift=(-3.7, -4.3, 1.8)),
     # (room-side-right.txt, 1536 x 1024): the whole wall, from the corner with bay R (the painting's
     # left edge) to the open front (its right edge); as the left wall
