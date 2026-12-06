@@ -41,11 +41,10 @@ const PANELS = {
 };
 // Colours as a painting's texel holds them, in linear light: on screen (after the room's dim and the
 // renderer's ACES) AIR reads #1a0e08 (the firelit air, bake_room.py), DARK #160c07 (the corners and
-// the ceiling), POST #1f1009 (the oak posts at the bays' seams), FLOOR_DARK #150b06
+// the ceiling), POST #1f1009 (the oak posts at the bays' seams); the floor's dark (at.floorDark) #150b06
 const AIR = [0.042, 0.022, 0.012];
 const DARK = [0.0349, 0.0199, 0.0132];
 const POST = [0.0495, 0.0247, 0.0152];
-export const FLOOR_DARK = [0.0335, 0.0187, 0.0119];
 const WARM = [1, 0.1, 0]; // the hearth's light on plaster, as the painting has it (deep red-orange)
 
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -59,7 +58,8 @@ const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 const grade = (y) => (y <= 0.4 ? 1 : y < 1 ? 1 - (0.3 * (y - 0.4)) / 0.6 : y < 2 ? 0.7 - 0.3 * (y - 1) : Math.max(0, (0.4 * (3.2 - y)) / 1.2));
 
 // `at`: where things are in the room (room.js): floor, wallZ, wall (the hearth bay: x0, x1, its
-// bottom y0, top y1, the whole painting's top y2), fire, lantern and flame (Vector3s).
+// bottom y0, top y1, the whole painting's top y2), fire, lantern and flame (Vector3s), floorDark
+// (the drawn floor's darkest, linear: the apron round it).
 // `smooth`: the GLSL of textureSmoothGrad (room.js BSPLINE). `weak`: no atlas, ever.
 export function makeChamberRoom({ at, smooth, weak, renderer }) {
   const { wall, fire, lantern, flame } = at;
@@ -185,7 +185,7 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
   for (const bz of BEAMS) grid((x, z) => [x, BEAM_Y, z], cx, [bz - 0.5, bz], [0, -1, 0], { colour: (x, y, z) => lightAt(x, y, z, true) });
   // the floor in the dark round the drawn one, just under it where they overlap
   const fy = F - 0.004;
-  const apron = () => FLOOR_DARK;
+  const apron = () => at.floorDark;
   grid((x, z) => [x, fy, z], range(APRON.x0, -6.9, 2), range(at.wallZ - 0.1, APRON.z1, 4), [0, 1, 0], { colour: apron });
   grid((x, z) => [x, fy, z], range(10.9, APRON.x1, 1), range(at.wallZ - 0.1, APRON.z1, 4), [0, 1, 0], { colour: apron });
   grid((x, z) => [x, fy, z], range(-6.9, 10.9, 4), range(4.5, APRON.z1, 2), [0, 1, 0], { colour: apron });

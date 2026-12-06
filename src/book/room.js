@@ -4,7 +4,6 @@
 // (painted wall with a living hearth, floor, the hearth's glow) and dust in the candle light.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { makeChamberRoom, FLOOR_DARK } from "./chamberRoom.js";
 
 export const CANDLE = new THREE.Vector3(-1.19, 0, -0.9); // base of the candlestick: off the book's top-left corner
 const DISH = 0.155; // drip-dish radius
@@ -2128,6 +2127,9 @@ const HEARTH = { u: 0.31, v: 0.297 }; // the fire's bright centre in the paintin
 const HEARTH_TX = { fire: [476, 209], kettle: [476, 334, 78, 64], lantern: [950, 564, 2.2], k: 1.5 };
 const glf = (n) => Number(n).toFixed(2);
 const ROOM = { dim: 0.6 }; // how much of its own light the painted room keeps
+// the floor's darkest, in linear light (#150b06 on screen): the drawn floor's, and the floor in the
+// dark round it (chamberRoom.js)
+const FLOOR_DARK = [0.0335, 0.0187, 0.0119];
 // Drawn at w x h and kept at `soft` of that (antialiased and a little soft); seen magnified, the
 // smooth sampling below (smoothSampled) blurs it on like a lens out of focus.
 // (`after`: a last touch on the kept pixels)
@@ -2434,7 +2436,7 @@ function softGlow(size = 128) {
 // hearth's light falling off from the foot of the wall (as warm and bright there as the
 // painting's own boards, so that floor and wall meet without a seam), only the room's dim
 // bounce under and in front of the desk, and darkness at the edges, lifted to the room's dark floor
-// (chamberRoom.js FLOOR_DARK), as the floor round it is: never black. Drawn at ~114 px a unit and
+// (FLOOR_DARK), as the floor round it is: never black. Drawn at ~114 px a unit and
 // kept at a quarter of that, then sampled smooth (smoothSampled): as soft and out of focus as the
 // painted wall beside it, never the grid of its texels, even where a phone held upright sees it
 // many times magnified.
@@ -2730,24 +2732,36 @@ function makeChamber(tex, weak, renderer) {
   );
   foot.position.set((WALL.x0 + WALL.x1) / 2, FLOOR + footH / 2 - 0.02, WALL_Z + 0.015);
   group.add(floor, wall, foot, fireGlow, firePool, fireStreak);
-  // the room all round the desk: the hearth's bay is one of its walls (chamberRoom.js)
+  const mats = [floor.material, wall.material];
+  // The room all round the desk: the hearth's bay is one of its walls (chamberRoom.js). Built once
+  // the book is ready (surround, main.js), its code a chunk of its own off the critical path; until
+  // then, a moment behind the veil, the clear colour shows round the painting as it always did.
   const wy0 = FLOOR + WALL.lift - WALL.floor * WALL.h; // the painting's bottom edge
   const [lx, ly] = HEARTH_TX.lantern;
-  const around = makeChamberRoom({
-    at: {
-      floor: FLOOR,
-      wallZ: WALL_Z,
-      wall: { x0: WALL.x0, x1: WALL.x1, y0: wy0, y1: wy0 + WALL.h, y2: wy0 + (WALL.h * 1024) / 704 }, // (its upper part: the painting's own 1024 rows, bake_room.py)
-      fire: new THREE.Vector3(hx, fireGlow.position.y, WALL_Z),
-      lantern: new THREE.Vector3(WALL.x0 + (lx / 1536) * (WALL.x1 - WALL.x0), wy0 + (ly / 704) * WALL.h, WALL_Z),
-      flame: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z),
-    },
-    smooth: BSPLINE,
-    weak: weak || !tex.chamberWall,
-    renderer,
-  });
-  group.add(around.group);
-  const mats = [floor.material, wall.material, ...around.mats];
+  const at = {
+    floor: FLOOR,
+    floorDark: FLOOR_DARK,
+    wallZ: WALL_Z,
+    wall: { x0: WALL.x0, x1: WALL.x1, y0: wy0, y1: wy0 + WALL.h, y2: wy0 + (WALL.h * 1024) / 704 }, // (its upper part: the painting's own 1024 rows, bake_room.py)
+    fire: new THREE.Vector3(hx, fireGlow.position.y, WALL_Z),
+    lantern: new THREE.Vector3(WALL.x0 + (lx / 1536) * (WALL.x1 - WALL.x0), wy0 + (ly / 704) * WALL.h, WALL_Z),
+    flame: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z),
+  };
+  let around = null;
+  let asked = false;
+  let painting = null; // paint's base, when it came first
+  function surround() {
+    if (asked) return;
+    asked = true;
+    import("./chamberRoom.js")
+      .then(({ makeChamberRoom }) => {
+        around = makeChamberRoom({ at, smooth: BSPLINE, weak: weak || !tex.chamberWall, renderer });
+        group.add(around.group);
+        mats.push(...around.mats);
+        if (painting) around.paint(painting);
+      })
+      .catch(() => console.warn("[book] the room round the desk did not load; the hearth's wall stands alone"));
+  }
   const base = { glow: fireGlow.material.opacity, pool: firePool.material.opacity, streak: fireStreak.material.opacity };
   // t: seconds (frozen for review: still=1&t=); light: the room's share of the candle coming up
   // (the intro), 0..1; motion: false with reduced motion
@@ -2759,7 +2773,7 @@ function makeChamber(tex, weak, renderer) {
     firePool.material.opacity = base.pool * f * light;
     fireStreak.material.opacity = base.streak * f * light;
     // the flames on the room's walls: still with reduced motion
-    around.update(motion ? f : 1, motion ? lanternBreath(t, true) : 1);
+    around?.update(motion ? f : 1, motion ? lanternBreath(t, true) : 1);
     if (hearth) {
       fire.updated = true;
       hearth.uTime.value = t;
@@ -2773,9 +2787,17 @@ function makeChamber(tex, weak, renderer) {
       hearth.uFireOn.value = fire.at === null ? 0 : fire.early ? 1 : Math.min(1, (performance.now() - fire.at) / 1200);
     }
   }
-  // paint(base): the room's paintings, once the book lies open (never on a weak device or with
-  // Save-Data: main.js); candle(c): the candle's flicker, for its faint answer on the left wall
-  return { group, update, painted: Boolean(tex.chamberWall), paint: around.paint, candle: around.candle };
+  // surround(): the room all round, once the book is ready; paint(base): its paintings, once the
+  // book lies open (never on a weak device or with Save-Data: main.js); candle(c): the candle's
+  // flicker, for its faint answer on the left wall
+  return {
+    group,
+    update,
+    painted: Boolean(tex.chamberWall),
+    surround,
+    paint: (base) => (around ? around.paint(base) : (painting = base)),
+    candle: (c) => around?.candle(c),
+  };
 }
 
 // ---------- the props with real geometry (CC0 models, public/assets/book3d/models) ----------
