@@ -11,12 +11,12 @@
 // carries the light the room is painted in (lightAt, §3.5): warm, dark, brown, never black, the
 // hearth's terracotta on the plaster beside it. The three flames breathe on it there, each at its
 // own pace (the hearth slow and near it, the lantern almost still, the candle a faint, quicker
-// answer on the left wall), a multiply per vertex. Panels with a painting (so far the bay left of
-// the hearth's and the hearth bay's upper part) come from one atlas (textures/room_shell.webp,
-// bake_room_shell.py), fetched once the book lies open (paint) and faded in over the vertex
-// colours; those carry each panel's colours
-// seen very much out of focus (PANELS, grid), so the room is whole from its first frame at no
-// cost in bytes, and stays so on a weak device and with Save-Data, which never fetch it.
+// answer on the left wall), a multiply per vertex. The walls' paintings (the bays left and right of
+// the hearth's, the hearth bay's upper part, both side walls) come from one atlas
+// (textures/room_shell.webp, bake_room_shell.py), fetched once the book lies open (paint) and faded
+// in over the vertex colours; those carry each panel's colours seen very much out of focus
+// (PANELS, grid), so the room is whole from its first frame at no cost in bytes, and stays so on a
+// weak device and with Save-Data, which never fetch it.
 // The beams' faces, the wall plate along the top of the back wall and the two curved braces that
 // arch over the hearth's bay are cards: soft-edged oak drawn here, shown only while the camera is
 // below ROOF_BELOW.
@@ -38,12 +38,28 @@ const PANELS = {
   // (prompts/room-bay-left.txt, bake_room_bay.py)
   bayL: {
     slot: [0, 0, 518, 712],
-    grid: "12x16:36271e39281d3a291d3a291d3a291d3b291d3b291d3b291d3c291d3c291d3d291d3d2a1e36271e39281d3a291d3a291d3a291d3b291d3b291d3c291d3d291d3e291d3e291d3e2a1e37281e39291d3a291d3b291d3b291d3c291d3e291d3f2a1e402a1d432a1d422a1d3f2a1e38281d39291d3a291d3b291d3b291d3d291d3f2b223a2d2d3c2c28462a1e492a1d422a1e38281d3a291d3b291d3b291d3c291d3f2a1d3d2d2935323a3830344b2b20542b1d482b1e38281d3a291d3b291d3b291d3c291d402a1e402d273a34393d3335542d20642e1d522c1e38281d3a291d3c291d3c291d3d291d3f2a1e402c244434314c332f61302271311e5c2e1f38281d3a291d3c291d3c291d3d291d3f2a1e412b21452d254f2d245e2e2070311e66301f38281d3a291d3c291d3f2a1d3d291d3f2a1d422b1e462b1e4a2b1e4d2b1d632e1d652f1e38281d3b291d3c291d3e291d3f2a1d472c1d56301d532e1d492b1d4a2b1d612e1d65301f38281d3a291d3c291d3c291d3f2a1d462b1d562f1d542e1d462b1d4b2a1d582d1d602f1e38281d3a291d3c291d3c291d3f2a1d432a1d482c1d4c2e1f4c2d1e502b1d5f2c1d602e1e38281d3a291d3c291d3c291d3e2a1d412a1d442a1d472b1d492b1d4c2b1d5f2d1d622e1e38281d3a291d3c291d3c291d3e2a1d3f2a1d412a1d442a1d472a1d4c2b1d5c2d1d612e1e39281d3b291d3d291d3e291d412a1d432a1d472a1d4d2b1d552c1d622d1d71301d6c301e39281d3c291d3d291d402a1d432a1d462a1d4b2b1d512b1d5a2c1d672e1d702f1d672f1e",
+    grid: "12x16:38281e3a291d3b291d3a291d3b291d3b291d3b291d3b291d3c291d3c291d3d291d3d2a1e38281e3b291d3b291d3c291d3b291d3b291d3c291d3d291d3d291d3e291d3e291d3e2a1e38281d3b291d3c291d3d291d3c291d3c291d3e291d402a1e412a1d432a1d422a1d3f2a1e39281d3b291d3d291d3d291d3c291d3e291d402b223a2d2d3c2c28462a1e492a1d422a1e3a291d3d291d402a1d402a1d3e291d402a1d3e2d2935323a3830344b2b20542b1d482b1e3a291d3d291d402a1d402a1d3f291d412a1e402e283a343a3d3335542d20642e1d522c1e3a291d3f2a1d452a1d422a1d402a1d402a1e412c244534324c332f61302271311e5c2e1f3a291d3e2a1d422a1d432b1d412a1d402a1e422b21462d254f2e245e2e2070311e66301f3b291d3f2a1d452b1d4e2d1d412a1d402a1d432b1e472b1e4a2b1e4d2b1d632e1d652f1e3b291d412a1d462b1d4a2c1d432b1d492c1d58301d542e1d492b1d4a2b1d612e1d65301f3a291d3e2a1d422a1d412a1d422a1d482b1d58301d552f1d462b1d4b2a1d582d1d602f1e3a291d3e2a1d452a1d412a1d412a1d442b1d492c1d4d2e1f4c2d1e502b1d5f2c1d602e1e3a291d3e2a1d442a1d412a1d412a1d422a1d452a1d482b1d492b1d4c2b1d5f2d1d622e1e3b291d3f2a1d432a1d412a1d412a1d402a1d422a1d452a1d472a1d4c2b1d5c2d1d612e1e3d291d432a1d482b1d4b2b1d482b1d452a1d482a1d4e2b1d552c1d622d1d71301d6c301e3f291d472a1d4c2b1d512c1d4d2b1d492a1d4c2b1d522b1d5b2c1d672e1d702f1d672f1e",
   },
   // the upper part of the hearth's bay, y 1.03..2.78 (bake_room.py lens)
   upperC: {
     slot: [0, 720, 806, 168],
     grid: "18x5:3c2a1e3a291d3a291d3b291d3b291d3b291d3b291d3b291d3b291d3b291d3b291d3a291d3a291d3a291d3a291d3a291d3a291d3c2a1e3c2a1e3b291d3b291d3c291d3c291d3c291d3c291d3c291d3b291d3c291d3c291d3b291d3b291d3b291d3a291d3a291d3a291d3c2a1e3d2a1e3c291d3e291d402a1d412a1d402a1d402a1d3e2a1d3d2a1d3e2a1d3f2a1d3e2a1d3d2a1d3c2a1d3b291d3b291d3b291d3c2a1e3e2a1e402a1d462a1d492b1d4a2c1d4a2c1d482c1d432b1d402b1d452c1e462d1e452d1e412c1e3e2b1d3d2a1d3c291d3b291d3d2a1f3f2a1e442a1d4e2b1d522d1d522f1d552f1d522e1d4a2d1d452d1e4c2e1f51301f4e2f1f472e1f412c1e3e2b1d3d2a1d3c291d3d2a1f",
+  },
+  // the bay right of the hearth's, x 5.8..9: the door, the hat and the satchel (room-bay-right.txt)
+  bayR: {
+    slot: [526, 0, 307, 712],
+    grid: "8x16:3c2a1f3a291d3b291d3a291d3a291d3a291d39291d37281e3c2a1f3b291d3b291d3b291d3a291d3a291d39291d37281e3c2a1f3b291d3b291d3b291d3b291d3a291d3a291d37281e3c2a1f3b291d3b291d3b291d3b291d3b291d3a291d38281d3d2a1f3c291d3e291d3d291d3c291d3c291d3a291d39281d3d2a1f402a1d422a1d402a1d3e2a1d3d291d3b291d39281d3f2a1f442b1e432a1d3f2a1d3e2a1d3e2a1d3b291d39281d402b1f432a1e412a1d3f2a1d3e2a1d3e2a1d3b291d39281d422b1f472b1e472b1e412a1d3e2a1d3e2a1d3c291d39281d442b1f492c1e492c1e432a1d402a1d3f2a1d3c291d39281d422b1f452b1e462b1e432a1d402a1d3e2a1d3b291d39281d3f2b1f432a1e442b1e412a1d3f2a1d3f2a1d3c291d39281d3e2a1f402a1d422a1d3f2a1d3d2a1d3e2a1d3c291d39281d3e2a1f3f2a1d412a1d3f2a1d3e2a1d3d2a1d3b291d39281d402b1f432b1e442b1d412a1d3f2a1d3d291d3b291d39281d402b1f432a1d432a1d412a1d3e2a1d3d291d3b291d39281d",
+  },
+  // the left side wall, its picture from the open front (z 7.5) to the corner: the scroll racks
+  // (room-side-left.txt)
+  sideL: {
+    slot: [841, 0, 826, 474],
+    grid: "14x9:3a291d3a291d3a291d3a291d3a291d3a291d3a291d3a291d3a291d3a291d3a291d3a291d3a291d39281d3a291d3a291d3a291d3a291d3b291d3b291d3b291d3c291d3c291d3c291d3c291d3b291d3a291d39281d3a291d3a291d3b291d3b291d3b291d3c291d3c291d3e2a1d3e2a1d3e2a1d3d2a1d3d2a1d3b291d3a291d3a291d3b291d3b291d3b291d3b291d3d291d3d2a1d402a1d412b1d422b1d402b1d3f2a1d3c291d3b291d3b291d3b291d3c291d3c291d3d2a1d3f2a1d3f2a1d432b1d442c1d442c1d432b1d412b1d3c291d3b291d3b291d3b291d3c291d3d2a1d402b1d432b1d402b1d412b1d432c1d472d1d452c1d432c1d3d2a1d3d291d3a291d3b291d3c291d3d2a1d402a1d422b1d402b1d412b1d412b1d442c1d442c1d432b1d3d2a1d3d291d3a291d3b291d3b291d3c291d3e2a1d3f2a1d3f2a1d432b1d452c1d462c1d442b1d432b1d412a1d402a1d3a291d3b291d3b291d3c291d3d291d3e2a1d402a1d412a1d432b1d442b1d462b1d472b1d4e2c1d4c2c1d",
+  },
+  // the right side wall, from the corner (z -5.4) to the open front: the dresser (room-side-right.txt)
+  sideR: {
+    slot: [841, 482, 826, 474],
+    grid: "14x9:39281d3a291d3a291d3a291d3a291d3a291d3a291d3a291d3a291d3a291d3a291d3a291d3a291d3a291d39281d3b291d3b291d3b291d3b291d3b291d3b291d3b291d3b291d3b291d3b291d3a291d3a291d3a291d3c291d402b1d3f2a1d3c2a1d3b291d3b291d3c291d3e2a1d3d2a1d3c291d3c291d3a291d3a291d3a291d3e2a1d402a1d3e2a1d3c291d3c291d3b291d3e2a1d412b1d3f2a1d3d2a1d3d291d3b291d3a291d3a291d422b1d422b1d3e2a1d3d291d3e2a1d3c291d3f2a1d432c1d402b1d3f2a1d3e2a1d3c291d3b291d3b291d432b1d442b1d3f2a1d3e2a1d3e2a1d3c291d3e2a1d402b1d3e2a1d3f2a1d3f2a1d3c291d3b291d3b291d402a1d432a1d402a1d3e2a1d3d2a1d3c291d3c291d3c291d3c291d3d2a1d3f2a1d3c291d3b291d3b291d3f2a1d412a1d402a1d3e2a1d3e2a1d3d291d3c291d3c291d3c291d3c291d3d2a1d3c291d3b291d3b291d462b1d4a2c1d452b1d422b1d402a1d402a1d3f2a1d3e2a1d3e2a1d3d2a1d3c291d3b291d3b291d3b291d",
   },
 };
 // Colours as a painting's texel holds them, in linear light: on screen (after the room's dim and the
@@ -74,10 +90,19 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
   // (on an edge two panels share, a vertex takes the first one's colour: the hearth bay's upper part
   // first, so the hidden ring behind the painting's top edge, which shows by a hair at its rim from
   // above, has the colours of what is just over it)
+  // Each panel lies on a wall ("back": u is x; "left", "right": u is z) between u0 and u1, y0 and y1;
+  // its picture runs from u0 to u1 left to right as seen from inside the room, but for the left
+  // wall's, which runs from the open front to the corner (flip).
+  const F = at.floor;
   const rects = {
-    upperC: { x0: wall.x0, x1: wall.x1, y0: wall.y1, y1: wall.y2 },
-    bayL: { x0: BOX.x0, x1: wall.x0, y0: wall.y0, y1: BOX.y1 },
+    upperC: { on: "back", u0: wall.x0, u1: wall.x1, y0: wall.y1, y1: wall.y2 },
+    bayL: { on: "back", u0: BOX.x0, u1: wall.x0, y0: wall.y0, y1: BOX.y1 },
+    bayR: { on: "back", u0: wall.x1, u1: BOX.x1, y0: wall.y0, y1: BOX.y1 },
+    sideL: { on: "left", u0: at.wallZ, u1: BOX.z1, y0: F, y1: BOX.y1, flip: true },
+    sideR: { on: "right", u0: at.wallZ, u1: BOX.z1, y0: F, y1: BOX.y1 },
   };
+  // how far across its picture a point at u lies (0 at the picture's left edge, 1 at its right)
+  const across = (r, u) => (r.flip ? (r.u1 - u) / (r.u1 - r.u0) : (u - r.u0) / (r.u1 - r.u0));
   const grids = {};
   for (const [name, p] of Object.entries(PANELS)) {
     const [size, hex] = p.grid.split(":");
@@ -86,13 +111,13 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
     for (let i = 0; i < c.length; i++) c[i] = toLinear(parseInt(hex.substr(i * 2, 2), 16) / 255);
     grids[name] = { nx, ny, c };
   }
-  // a painted panel's colour at (x, y) on the back wall, seen very much out of focus (bilinear in
-  // its grid); null where no panel is
-  const panelAt = (x, y) => {
+  // a painted panel's colour at (u, y) on a wall, seen very much out of focus (bilinear in its
+  // grid); null where no panel is
+  const panelAt = (on, u, y) => {
     for (const [name, r] of Object.entries(rects)) {
-      if (x < r.x0 - 1e-4 || x > r.x1 + 1e-4 || y < r.y0 - 1e-4 || y > r.y1 + 1e-4) continue;
+      if (r.on !== on || u < r.u0 - 1e-4 || u > r.u1 + 1e-4 || y < r.y0 - 1e-4 || y > r.y1 + 1e-4) continue;
       const { nx, ny, c } = grids[name];
-      const gx = Math.min(nx - 1.001, Math.max(0, ((x - r.x0) / (r.x1 - r.x0)) * (nx - 1)));
+      const gx = Math.min(nx - 1.001, Math.max(0, across(r, u) * (nx - 1)));
       const gy = Math.min(ny - 1.001, Math.max(0, ((r.y1 - y) / (r.y1 - r.y0)) * (ny - 1)));
       const i = Math.floor(gx);
       const j = Math.floor(gy);
@@ -139,29 +164,31 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
   const uv = [];
   const index = [];
   // a grid on a plane: point(u, v) -> [x, y, z]; us, vs its lines; normal: which side it faces;
-  // colour(x, y, z) and panel(cx, cy) (the painted panel a cell belongs to, or null)
-  function grid(point, us, vs, normal, { colour, cell = () => null, skip = () => false }) {
+  // colour(x, y, z); on: the wall it is, if its cells may be painted (v is then y)
+  function grid(point, us, vs, normal, { colour, on = null, skip = () => false }) {
     const nrm = new THREE.Vector3(...normal);
     for (let j = 0; j < vs.length - 1; j++) {
       for (let i = 0; i < us.length - 1; i++) {
         const [u0, u1, v0, v1] = [us[i], us[i + 1], vs[j], vs[j + 1]];
         if (skip(u0, u1, v0, v1)) continue;
-        const name = cell((u0 + u1) / 2, (v0 + v1) / 2);
-        const corners = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => point(u, v));
+        const [cu, cv] = [(u0 + u1) / 2, (v0 + v1) / 2];
+        const name = on && Object.keys(rects).find((k) => rects[k].on === on && cu > rects[k].u0 && cu < rects[k].u1 && cv > rects[k].y0 && cv < rects[k].y1);
+        const uvs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+        const corners = uvs.map(([u, v]) => point(u, v));
         const base = pos.length / 3;
-        for (const p of corners) {
+        corners.forEach((p, k) => {
           pos.push(...p);
           col.push(...colour(...p));
           lit.push(...flamesAt(...p));
           if (name) {
             const r = rects[name];
             const [sx, sy, sw, sh] = PANELS[name].slot;
-            const pu = (p[0] - r.x0) / (r.x1 - r.x0);
-            const pv = (p[1] - r.y0) / (r.y1 - r.y0);
+            const pu = across(r, uvs[k][0]);
+            const pv = (uvs[k][1] - r.y0) / (r.y1 - r.y0);
             uv.push((sx + pu * sw) / ATLAS.w, 1 - (sy + (1 - pv) * sh) / ATLAS.h);
           } else uv.push(0, 0);
           painted.push(name ? 1 : 0);
-        }
+        });
         // wound so the face looks along `normal`
         const [a, b, , d] = corners.map((p) => new THREE.Vector3(...p));
         const ccw = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(d, a)).dot(nrm) > 0;
@@ -170,25 +197,24 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
     }
   }
   const range = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
-  const F = at.floor;
   // the back wall: the left bay, the hearth's bay (behind its painting, and the painting's upper part
   // above it), the right bay, and the wall up to the ceiling; columns closer near the posts, where
   // the hearth's light falls off within a unit
   const ucols = range(wall.x0, wall.x1, grids.upperC.nx - 1);
   const urows = range(wall.y1, wall.y2, grids.upperC.ny - 1);
-  const xs = [BOX.x0 - 0.1, BOX.x0, -7.2, -6.4, -5.6, -4.8, -4.1, -3.6, -3.2, -2.85, ...ucols, wall.x1 + 0.25, 6.5, 7.2, 7.9, 8.5, BOX.x1 + 0.1];
+  const xs = [BOX.x0 - 0.1, BOX.x0, -7.2, -6.4, -5.6, -4.8, -4.1, -3.6, -3.2, -2.85, ...ucols, wall.x1 + 0.25, 6.5, 7.2, 7.9, 8.5, BOX.x1, BOX.x1 + 0.1];
   const ys = [F - 0.1, wall.y0, -2.2, -1.5, -0.8, -0.2, 0.4, ...urows, 3.2, 3.9, BOX.y1, BOX.y1 + 0.05];
   grid((x, y) => [x, y, Z], xs, ys, [0, 0, 1], {
-    colour: (x, y, z) => panelAt(x, y) ?? lightAt(x, y, z),
-    cell: (x, y) => Object.keys(rects).find((k) => x > rects[k].x0 && x < rects[k].x1 && y > rects[k].y0 && y < rects[k].y1) ?? null,
+    colour: (x, y, z) => panelAt("back", x, y) ?? lightAt(x, y, z),
+    on: "back",
     // (deep behind the painting: never seen; a ring is kept round its edges)
     skip: (x0, x1, y0, y1) => x0 > wall.x0 + 0.4 && x1 < wall.x1 - 0.4 && y1 < wall.y1 - 0.3,
   });
   // the side walls, from behind the back wall to the open front, the floor to the ceiling
-  const zs = [at.wallZ - 0.1, -4.6, -3.6, -2.6, -1.6, -0.6, 0.4, 1.4, 2.4, 3.4, 4.6, 5.8, BOX.z1];
-  const hs = [F - 0.1, -1.8, -0.7, 0.4, 1.5, 2.6, 3.6, BOX.y1 + 0.05];
-  grid((z, y) => [BOX.x0, y, z], zs, hs, [1, 0, 0], { colour: lightAt });
-  grid((z, y) => [BOX.x1, y, z], zs, hs, [-1, 0, 0], { colour: lightAt });
+  const zs = [at.wallZ - 0.1, at.wallZ, -4.6, -3.6, -2.6, -1.6, -0.6, 0.4, 1.4, 2.4, 3.4, 4.6, 5.8, BOX.z1];
+  const hs = [F - 0.1, F, -1.8, -0.7, 0.4, 1.5, 2.6, 3.6, BOX.y1, BOX.y1 + 0.05];
+  grid((z, y) => [BOX.x0, y, z], zs, hs, [1, 0, 0], { colour: (x, y, z) => panelAt("left", z, y) ?? lightAt(x, y, z), on: "left" });
+  grid((z, y) => [BOX.x1, y, z], zs, hs, [-1, 0, 0], { colour: (x, y, z) => panelAt("right", z, y) ?? lightAt(x, y, z), on: "right" });
   // the ceiling, and the beams' undersides under it
   const cx = range(BOX.x0 - 0.1, BOX.x1 + 0.1, 12);
   grid((x, z) => [x, BOX.y1, z], cx, zs, [0, -1, 0], { colour: (x, y, z) => lightAt(x, y, z, true) });
