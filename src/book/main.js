@@ -2656,6 +2656,7 @@ function endIntro() {
   renderer.shadowMap.needsUpdate = true;
   sound.arrive(soundSpot()); // the first tale's opening theme, once the book lies open
   propsHD();
+  roomArt();
 }
 function showChrome() {
   els.chrome.forEach((c) => c.classList.remove("hidden"));
@@ -2921,6 +2922,16 @@ async function prepareHD(name, obj) {
   if (!(await room.prepareHD(name, obj, camera))) await placeLate(name, obj);
 }
 
+// The paintings of the room all round the desk (room.js, chamberRoom.js), as the props' second wave:
+// once the book lies open, never on a weak device or with Save-Data on (the room keeps its own
+// colours there)
+let roomPainted = false;
+function roomArt() {
+  if (roomPainted || LOW || lean()) return;
+  roomPainted = true;
+  room.chamber.paint(BASE);
+}
+
 async function init() {
   resize();
   loaded = await loadAll();
@@ -3016,7 +3027,11 @@ async function init() {
   // (prototypes/capture.mjs load)
   performance.mark("book-ready");
   liftVeil();
-  if (!state.intro) propsHD(); // (with the intro, once the book lies open: endIntro)
+  // (with the intro, once the book lies open: endIntro)
+  if (!state.intro) {
+    propsHD();
+    roomArt();
+  }
   // every other picture now streams in behind the veil (prefetch puts the neighbours first)
   wantArt(artOrder());
   // review aid: the measured body size at the reading pose, readable without a running frame loop
