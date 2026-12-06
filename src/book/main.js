@@ -2903,13 +2903,19 @@ async function placeLate(name, obj) {
 
 // The props' second wave (room.js loadPropsHD): their full detail, fetched once the book lies
 // open (endIntro; without the intro, once it is ready), never on a weak device or with Save-Data
-// on; each takes its place unseen.
+// on; each takes its place unseen. One that comes before its light one waits for it to be placed
+// (placeLate), and takes the first place itself if that one never came.
 const HD_NOW = rp.get("hd") === "1";
+const firstPlaced = {}; // a light prop that came after PROP_WAIT -> its placing (placeLate)
 let hdWave = false;
 function propsHD(delay = 1500) {
   if (hdWave || LOW || lean()) return;
   hdWave = true;
-  setTimeout(() => loadPropsHD(BASE, (name, obj) => room.prepareHD(name, obj, camera)), delay);
+  setTimeout(() => loadPropsHD(BASE, prepareHD), delay);
+}
+async function prepareHD(name, obj) {
+  await firstPlaced[name];
+  if (!(await room.prepareHD(name, obj, camera))) await placeLate(name, obj);
 }
 
 async function init() {
@@ -2932,7 +2938,7 @@ async function init() {
   book.root.add(ribbons.group);
   room.mirror(book.root);
   for (const [name, obj] of Object.entries(props)) if (obj) scene.add(...(room.place(name, obj) ?? []));
-  for (const [name, p] of Object.entries(loaded.props)) if (!(name in props)) p.then((obj) => placeLate(name, obj));
+  for (const [name, p] of Object.entries(loaded.props)) if (!(name in props)) firstPlaced[name] = p.then((obj) => placeLate(name, obj));
   if (HD_NOW) propsHD(0);
 
   syncTaleNav(); // the tale tabs first: pan reading measures its stops clear of them

@@ -3144,10 +3144,11 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   };
   // the full-detail props (loadPropsHD): each posed like its light one, its materials compiled
   // and its textures sent to the GPU a frame at a time; then (swapHD, each frame) it takes the
-  // light one's place the first frame that one is out of view, so no one sees it change
+  // light one's place the first frame that one is out of view, so no one sees it change. False
+  // when there is no light one on the desk (the caller places this one instead).
   const ready = {};
   room.prepareHD = async (name, obj, camera) => {
-    if (!placed[name]) return;
+    if (!placed[name]) return false;
     poseProp(name, obj, room.propEnv);
     const textures = new Set();
     obj.traverse((o) => {
@@ -3160,6 +3161,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
     await renderer.compileAsync(obj, camera, scene);
     obj.updateMatrixWorld(true);
     ready[name] = { obj, sphere: new THREE.Box3().setFromObject(placed[name]).getBoundingSphere(new THREE.Sphere()) };
+    return true;
   };
   const frustum = new THREE.Frustum();
   const viewProj = new THREE.Matrix4();
