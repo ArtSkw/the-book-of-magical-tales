@@ -148,12 +148,13 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
     return out;
   };
   // how much each flame's flicker reaches a point (§3.5): the fire to 7 units, the lantern to 2.5;
-  // the candle on the left wall and the left bay only, whole out to the left wall's nearest point
-  // (6.8 units from the flame) and gone by 8, so that its answer there can be seen (LIVE)
+  // the candle on the left wall only (§3.5: its answer there; in bay L it would set the window's
+  // night flickering), whole out to the wall's nearest point (6.8 units from the flame) and gone by
+  // 8, so that its answer can be seen (LIVE), and so already gone at the corner (8.2)
   const flamesAt = (x, y, z) => [
     Math.max(0, 1 - Math.hypot(x - fire.x, y - fire.y, z - fire.z) / 7),
     Math.max(0, 1 - Math.hypot(x - lantern.x, y - lantern.y, z - lantern.z) / 2.5),
-    x <= BOX.x0 + 1e-3 || (z < at.wallZ + 0.1 && x < wall.x0) ? smooth01(8, 6.8, Math.hypot(x - flame.x, y - flame.y, z - flame.z)) : 0,
+    x <= BOX.x0 + 1e-3 ? smooth01(8, 6.8, Math.hypot(x - flame.x, y - flame.y, z - flame.z)) : 0,
   ];
 
   // ---- the shell: quads on grids, each with its own four vertices (a painted cell and its unpainted
