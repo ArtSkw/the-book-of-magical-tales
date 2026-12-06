@@ -4,6 +4,20 @@ Directions the author approved or rejected, with the reason, so no session
 re-opens them. Newest first. The rules that follow from them live in the
 bibles and the prompt builders; this log keeps the why.
 
+- **2026-12-06: a room all round the desk (the painted room).** The chamber was one painted,
+  blurred plane; a wider or moving camera (a trailer, a portfolio cover) saw black left of the hearth
+  and above it. The author approved direction B of `docs/pilot/CHAMBER_DIRECTION.md`: a real box of
+  a room (walls, beamed ceiling, floor) carrying out-of-focus paintings in the hearth painting's
+  look, the approved hearth and its living fire kept in place, the three flames breathing on the
+  walls, a few soft cards in mid-air for parallax, no post-processing, nothing more on the critical
+  path, the room's paintings after the book opens and none on LOW or Save-Data. Added by the
+  author: a small window with a thin crescent moon and a few stars and a faint cool moonlight
+  (the room's one cool note); the door, the quilt warming on a rail by the fire and a rug under the
+  desk ("cosy, charming and immersive"). The trailer camera's limits are left for the trailer; no
+  film-mode depth of field for now. Rejected: a fully built 3D room (direction C), several
+  milliseconds a frame and a game-asset look; a wider flat wall (A), still a backdrop in an orbit.
+  Built on its own branch and PR, after the desk PR.
+
 - **2026-12-04: the desk and the chamber raised to the book's level.** Up close the desk and
   its props read as a game asset (tiled red-brown wood, 512 px props, the chest cut to 12 % of its
   mesh, nothing seated on the wood). The author approved the art direction in
