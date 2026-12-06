@@ -1190,7 +1190,7 @@ function makeDust(count = 170) {
       varying float vA;
       void main() {
         float r = length(gl_PointCoord - 0.5);
-        float a = smoothstep(0.5, 0.0, r) * vA * uOpacity;
+        float a = (1.0 - smoothstep(0.0, 0.5, r)) * vA * uOpacity;
         gl_FragColor = vec4(vec3(1.0, 0.82, 0.55) * a, a);
       }`,
     transparent: true,
@@ -2856,7 +2856,7 @@ function darkBowl(obj) {
           vec2 bowlR = vBowlP.xz - vec2(${cx}, ${cz});
           // its walls (facing the axis) and its floor (facing up, below the rim)
           float bowlUp = smoothstep(0.6, 0.9, normalize(vBowlN).y) * (1.0 - smoothstep(${r0}, ${r1}, vBowlP.y));
-          float bowl = max(smoothstep(0.1, -0.35, dot(normalize(vBowlN.xz + 1e-5), bowlR / (length(bowlR) + 1e-5))), bowlUp) * smoothstep(${y0}, ${y1}, vBowlP.y);
+          float bowl = max(1.0 - smoothstep(-0.35, 0.1, dot(normalize(vBowlN.xz + 1e-5), bowlR / (length(bowlR) + 1e-5))), bowlUp) * smoothstep(${y0}, ${y1}, vBowlP.y);
           diffuseColor.rgb *= mix(1.0, 0.42, bowl);`
         )
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.48), bowl);")
