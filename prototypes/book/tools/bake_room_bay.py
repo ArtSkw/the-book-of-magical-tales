@@ -189,14 +189,6 @@ if P["wall"] == "left":
     # the candle's faint, still light on the left wall (lightAt)
     plan = plan * (1 + 0.06 * np.exp(-((ZZ - FLAME[2]) ** 2 + (YY - FLAME[1]) ** 2) / 12))
 L = L * plan[..., None]
-if "contrast" in P:
-    # the large shapes drawn apart, for a painting so dark that the tone curve's toe flattens it
-    # out of focus: each texel's light against its surroundings' (a disc r units wide), raised to
-    # the power c, so the room's level stays and only the shapes part
-    r, c = P["contrast"]
-    Yl = np.maximum(L @ LUMA, 1e-5)
-    m = np.maximum(disc_blur(np.repeat(Yl[..., None], 3, -1), r * TPU)[..., 0], 1e-5)
-    L = L * ((Yl / m) ** (c - 1))[..., None]
 if "sat" in P:
     Yd = (L @ LUMA)[..., None]
     L = Yd + (L - Yd) * P["sat"]
