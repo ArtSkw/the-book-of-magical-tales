@@ -1251,6 +1251,19 @@ const DESK_NOISE = (() => {
   const start = rows.map((_, b) => rows.slice(0, b).reduce((a, r) => a + r, 0));
   return { h, pad, z, rows, start, x0: -DESK_TOP.x - pad, w: Math.ceil((2 * (DESK_TOP.x + pad)) / h), height: start[3] + rows[3] };
 })();
+// A hash (vec2 -> 0..1) and smooth value noise over it, one value a unit: the desk's and the
+// hearth's shaders both draw on them (and bakeDeskNoise mirrors them on the CPU)
+const VALUE_NOISE = /* glsl */ `
+float hash12(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float valueNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x), f.y);
+}`;
 const DESK_GLSL = /* glsl */ `
 varying vec3 vDeskW;
 varying vec3 vDeskN;
@@ -1265,16 +1278,7 @@ uniform sampler2D uMicro; // the micro-grain (bakeMicroGrain)
 uniform sampler2D uDeskNoise; // the slow noises (bakeDeskNoise)
 // where each board's band of it begins, in texel rows, less the band's own z over a texel
 const float DN_ROW[4] = float[4](${DESK_NOISE.start.map((r, b) => (r - (DESK_NOISE.z[b] - DESK_NOISE.pad) / DESK_NOISE.h).toFixed(4)).join(", ")});
-float dHash(vec2 p) {
-  vec3 q = fract(vec3(p.xyx) * 0.1031);
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.x + q.y) * q.z);
-}
-float dNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(dHash(i), dHash(i + vec2(1.0, 0.0)), f.x), mix(dHash(i + vec2(0.0, 1.0)), dHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
+${VALUE_NOISE}
 float dLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 // a line of half-width w at distance d, as the pixel covers it (fw: the pixel's size in d)
 float dLine(float d, float w, float fw) {
@@ -1286,13 +1290,13 @@ float dLine(float d, float w, float fw) {
 // and the pixel's half.
 float dScratch(vec2 p, float cell, float seed, float px) {
   vec2 c = floor(p / cell);
-  float h = dHash(c + seed);
+  float h = hash12(c + seed);
   if (h < 0.4) return 0.0;
-  vec2 q = p - (c + 0.5 + (vec2(dHash(c + seed + 2.9), dHash(c + seed + 4.1)) - 0.5) * 0.3) * cell;
-  float len = cell * (0.12 + 0.2 * dHash(c + seed + 5.3));
+  vec2 q = p - (c + 0.5 + (vec2(hash12(c + seed + 2.9), hash12(c + seed + 4.1)) - 0.5) * 0.3) * cell;
+  float len = cell * (0.12 + 0.2 * hash12(c + seed + 5.3));
   float reach = 0.0003 + 0.5 * px;
   if (dot(q, q) >= len * len + reach * reach) return 0.0;
-  float a = (dHash(c + seed + 1.7) - 0.5) * 0.9 + step(0.88, h) * 1.4;
+  float a = (hash12(c + seed + 1.7) - 0.5) * 0.9 + step(0.88, h) * 1.4;
   vec2 dir = vec2(cos(a), sin(a));
   float m = dLine(abs(dot(q, vec2(-dir.y, dir.x))), 0.0003, px);
   return m * (1.0 - smoothstep(len * 0.6, len, abs(dot(q, dir)))) * (0.5 + 0.5 * h);
@@ -1300,7 +1304,7 @@ float dScratch(vec2 p, float cell, float seed, float px) {
 // the four boards: where each takes the scan (u, v offset), mirrored (u, v sign), its tone
 const vec4 BOARD_UV[4] = vec4[4](vec4(0.0, 0.0, 1.0, 1.0), vec4(0.43, 0.41, 1.0, 1.0), vec4(0.21, 0.2, -1.0, 1.0), vec4(0.77, 1.0, 1.0, -1.0));
 const vec3 BOARD_TONE[4] = vec3[4](vec3(0.92, 0.9, 0.88), vec3(1.04, 1.04, 1.0), vec3(0.98, 0.96, 0.92), vec3(1.07, 1.08, 1.08));
-const float BOARD_Z0[4] = float[4](-1.77, -1.2, -0.14, 0.96);
+const float BOARD_Z0[4] = float[4](${[DESK_TOP.z0, ...DESK.joints].map((z) => z.toFixed(2)).join(", ")});
 const vec2 DESK_CANDLE = vec2(${CANDLE.x.toFixed(2)}, ${CANDLE.z.toFixed(2)});
 const float DESK_J[3] = float[3](${DESK.joints.map((z) => z.toFixed(2)).join(", ")});
 `;
@@ -1320,7 +1324,7 @@ const DESK_HISTORY = /* glsl */ `
       vec2 q = cP - vec2(-0.05, 0.27);
       float r = length(q);
       if (r < 0.05) {
-        float n = dNoise(q * 140.0) * 0.6 + dNoise(q * 420.0) * 0.4;
+        float n = valueNoise(q * 140.0) * 0.6 + valueNoise(q * 420.0) * 0.4;
         float m = (1.0 - smoothstep(0.008, 0.034, r + 0.014 * (n - 0.5))) * (0.55 + 0.45 * n);
         vec2 k = vec2(dot(q, vec2(0.8, -0.6)), dot(q, vec2(0.6, 0.8)));
         float strokes = dLine((abs(fract(k.x / 0.0042) - 0.5)) * 0.0042, 0.0003, px) * (1.0 - smoothstep(0.01, 0.026, abs(k.y))) * step(abs(k.x), 0.012);
@@ -1343,8 +1347,8 @@ const DESK_HISTORY = /* glsl */ `
       // (0.1 to +x of the spec's place, so the quill does not hide them in the opening frame)
       vec2 q1 = P - vec2(1.46, -0.62);
       vec2 q2 = P - vec2(1.52, -0.55);
-      float w1 = 0.004 * (0.75 + 0.5 * dNoise(q1 * 60.0));
-      float w2 = 0.004 * (0.75 + 0.5 * dNoise(q2 * 60.0 + 4.0));
+      float w1 = 0.004 * (0.75 + 0.5 * valueNoise(q1 * 60.0));
+      float w2 = 0.004 * (0.75 + 0.5 * valueNoise(q2 * 60.0 + 4.0));
       float ring = dLine(abs(length(q1) - 0.065), w1, px) * (1.0 - smoothstep(0.35, 0.65, dot(normalize(q1), vec2(-0.5, 0.87))));
       ring = max(ring, dLine(abs(length(q2) - 0.065), w2, px) * (1.0 - smoothstep(0.35, 0.65, dot(normalize(q2), vec2(0.9, -0.44)))) * 0.85);
       dCol *= mix(vec3(1.0), vec3(1.22, 1.2, 1.12), ring);
@@ -1377,7 +1381,7 @@ const DESK_HISTORY = /* glsl */ `
     // 8: where forearms rest at the reading edge: two soft lobes, the wax worn paler and duller
     if (abs(abs(P.x) - 0.7) < 0.32 && abs(P.y - 1.25) < 0.2) {
       vec2 q = vec2(abs(P.x) - 0.7, P.y - 1.25) / vec2(0.25, 0.15);
-      float lobe = (1.0 - smoothstep(0.5, 1.05, length(q) + 0.15 * (dNoise(P * 8.0) - 0.5))) * (1.0 - smoothstep(1.25, 1.35, abs(P.x)));
+      float lobe = (1.0 - smoothstep(0.5, 1.05, length(q) + 0.15 * (valueNoise(P * 8.0) - 0.5))) * (1.0 - smoothstep(1.25, 1.35, abs(P.x)));
       dCol *= mix(vec3(1.0), vec3(1.1, 1.085, 1.0), lobe);
       dRough = mix(dRough, 0.65, lobe);
     }
@@ -1401,7 +1405,7 @@ const DESK_HISTORY = /* glsl */ `
         float u = dot(q, ax);
         float v = dot(q, vec2(-ax.y, ax.x));
         float n = length(vec2(u / 0.04, v / (0.025 * mix(0.3, 1.0, smoothstep(-0.045, 0.012, u)))));
-        n += 0.12 * (dNoise(q * 140.0) - 0.5);
+        n += 0.12 * (valueNoise(q * 140.0) - 0.5);
         float burn = 1.0 - smoothstep(0.2, 1.1, n);
         float halo = 1.0 - smoothstep(0.6, 2.0, n);
         dCol *= mix(1.0, 0.82, halo);
@@ -1419,7 +1423,7 @@ const DESK_HISTORY = /* glsl */ `
         float key = 1.0 - smoothstep(-px, px, kd);
         // the split: a hairline crack, widest near the key, closing at its ends
         float sx = q.x < 0.0 ? -q.x / 0.62 : q.x / 0.38;
-        float sw = 0.0005 * (1.0 - smoothstep(0.4, 1.0, sx)) * smoothstep(0.25, 0.45, dNoise(vec2(q.x * 40.0, 3.7)));
+        float sw = 0.0005 * (1.0 - smoothstep(0.4, 1.0, sx)) * smoothstep(0.25, 0.45, valueNoise(vec2(q.x * 40.0, 3.7)));
         float split = dLine(abs(q.y - 0.0016 * sin(q.x * 23.0) - 0.0008 * sin(q.x * 71.0)), sw, px) * (1.0 - key) * 0.8;
         dSeam = max(dSeam, split * topF);
         if (key > 0.0) {
@@ -1444,7 +1448,7 @@ const DESK_HISTORY = /* glsl */ `
       float dust = (1.0 - smoothstep(-1.74, -1.66, P.y)) * topF;
       if (bd < 0.1) {
         float lee = max(smoothstep(-0.05, 0.05, -l.y - 0.08), smoothstep(-0.05, 0.05, l.x - 0.18));
-        dust = max(dust, (1.0 - smoothstep(0.04, 0.09, bd + 0.02 * (dNoise(P * 30.0) - 0.5))) * lee);
+        dust = max(dust, (1.0 - smoothstep(0.04, 0.09, bd + 0.02 * (valueNoise(P * 30.0) - 0.5))) * lee);
       }
       if (dust > 0.0) {
         dCol = mix(dCol, vec3(dLum(dCol)), 0.1 * dust) * (1.0 + 0.03 * dust);
@@ -1505,13 +1509,13 @@ const DESK_MAP = /* glsl */ `
   float dRing = (P.y + dSlow.g) * 72.0;
   float dRf = fract(dRing);
   float dLate = smoothstep(0.5, 0.72, dRf) * (1.0 - smoothstep(0.82, 1.0, dRf));
-  dLate *= (0.12 + 0.1 * dNoise(vec2(P.x * 0.9, floor(dRing) * 0.37))) * (1.0 - smoothstep(0.3, 0.7, fwidth(dRing))) * topF;
+  dLate *= (0.12 + 0.1 * valueNoise(vec2(P.x * 0.9, floor(dRing) * 0.37))) * (1.0 - smoothstep(0.3, 0.7, fwidth(dRing))) * topF;
   float dG = pow(dGrain, 0.85) * mix(1.0, dMicro, 0.25) * (1.0 - dLate); // (the scan's own wear and scratches, nearly at full strength)
   // latewood deeper and warmer, earlywood a little paler: the grain reads as waxed oak, never grey
   vec3 dCol = uOak * BOARD_TONE[bi] * (1.0 + 0.08 * dDrift) * dG * mix(vec3(1.05, 0.96, 0.86), vec3(1.0, 1.0, 0.96), smoothstep(0.75, 1.25, dG));
   // roughness: satin wax over the untouched fields, worn duller where hands go
   float dEdgeFront = smoothstep(1.49, 1.53, P.y) * (1.0 - smoothstep(1.3, 1.45, abs(P.x))) * smoothstep(0.1, 0.3, vDeskN.y);
-  float dField = max(max(1.0 - smoothstep(-1.05, -0.95, P.y), smoothstep(1.45, 1.6, abs(P.x))), 1.0 - smoothstep(0.5, 0.7, distance(P, vec2(${CANDLE.x.toFixed(2)}, ${CANDLE.z.toFixed(2)}))));
+  float dField = max(max(1.0 - smoothstep(-1.05, -0.95, P.y), smoothstep(1.45, 1.6, abs(P.x))), 1.0 - smoothstep(0.5, 0.7, distance(P, DESK_CANDLE)));
   float dRough = mix(0.5, 0.43, dField);
   dRough += (1.0 - dGrain) * 0.1; // the dark grain a little rougher: the gleam follows it
   // pores: dark in the grain, matt
@@ -1559,8 +1563,8 @@ const DESK_MAP = /* glsl */ `
   float fw = length(fwidth(fc));
   if (fw < 0.8) {
     vec2 fi = floor(fc);
-    float fh = dHash(fi + float(bi) * 7.1);
-    vec2 ff = fract(fc) - vec2(0.2 + 0.6 * dHash(fi + 3.3), 0.5);
+    float fh = hash12(fi + float(bi) * 7.1);
+    vec2 ff = fract(fc) - vec2(0.2 + 0.6 * hash12(fi + 3.3), 0.5);
     float fLen = 0.18 + 0.3 * fh;
     float dFleck = step(0.72, fh) * (1.0 - smoothstep(0.08, 0.08 + fw, abs(ff.x))) * (1.0 - smoothstep(fLen, fLen + fw, abs(ff.y))) * (1.0 - smoothstep(0.3, 0.8, fw));
     dRough -= 0.04 * dFleck;
@@ -1576,7 +1580,7 @@ const DESK_MAP = /* glsl */ `
   // the pegs: oak dowels through both ends of every board, darker end grain, standing a fraction proud
   {
     float b0 = BOARD_Z0[bi];
-    float b1 = bi == 3 ? 1.53 : DESK_J[bi];
+    float b1 = bi == 3 ? ${DESK_TOP.z1.toFixed(2)} : DESK_J[bi];
     float q = (b1 - b0) * 0.25;
     float zc = (b0 + b1) * 0.5;
     vec2 pd = P - vec2(sign(P.x) * ${DESK.pegX.toFixed(2)}, P.y < zc ? zc - q : zc + q);
@@ -1584,7 +1588,7 @@ const DESK_MAP = /* glsl */ `
     if (pr < 0.03 && topF > 0.5) {
       float fr = max(fwidth(pr), 1e-5);
       float inside = 1.0 - smoothstep(0.0225 - fr, 0.0225 + fr, pr);
-      float rings = 0.9 + 0.1 * sin(pr * 950.0 + dNoise(P * 300.0) * 3.0);
+      float rings = 0.9 + 0.1 * sin(pr * 950.0 + valueNoise(P * 300.0) * 3.0);
       dCol = mix(dCol, uOak * vec3(0.66, 0.62, 0.6) * rings, inside);
       dRough = mix(dRough, 0.55, inside);
       dSeam = max(dSeam, dLine(abs(pr - 0.0228), 0.0006, fr) * 0.8);
@@ -1659,12 +1663,12 @@ export function bakeMicroGrain(wood) {
   return t;
 }
 
-// The shader's dHash, in float32 as the GPU works it, so the baked noise is the shader's own (a GPU
+// The shaders' hash12, in float32 as the GPU works it, so the baked noise is the shader's own (a GPU
 // that fuses its multiply-adds lands a lattice value a hair off: ~1 % at worst, lost in a slow noise)
 const f32 = Math.fround;
-const DHASH = [f32(0.1031), f32(33.33)];
-function dHash(x, y) {
-  const [k, c] = DHASH;
+const HASH12 = [f32(0.1031), f32(33.33)];
+function hash12(x, y) {
+  const [k, c] = HASH12;
   let qx = f32(x * k);
   let qy = f32(y * k);
   qx -= Math.floor(qx);
@@ -1674,13 +1678,13 @@ function dHash(x, y) {
   const p = f32(f32(f32(qx + d) + f32(qy + d)) * f32(qz + d));
   return p - Math.floor(p);
 }
-// The desk's slow noises, baked (see DESK_NOISE): each the shader's own dNoise at the texel's
+// The desk's slow noises, baked (see DESK_NOISE): each the shader's own valueNoise at the texel's
 // middle, its lattice hashed once per point. A few ms, once, while the textures load (main.js);
 // its pixels stay in memory (a DataTexture), so a lost GL context gets it back.
 export function bakeDeskNoise() {
   const { h, pad, z, rows, start, x0, w, height } = DESK_NOISE;
   const sum = new Float32Array(w * height * 4);
-  // k times dNoise(vec2(x * fx, z * fz) + o) into channel ch, over board b's band
+  // k times valueNoise(vec2(x * fx, z * fz) + o) into channel ch, over board b's band
   const add = (b, ch, fx, fz, o, k = 1) => {
     const px = (i) => (x0 + (i + 0.5) * h) * fx + o;
     const pz = (r) => (z[b] - pad + (r + 0.5) * h) * fz + o;
@@ -1689,7 +1693,7 @@ export function bakeDeskNoise() {
     const nx = Math.floor(px(w - 1)) - ix0 + 2;
     const nz = Math.floor(pz(rows[b] - 1)) - iz0 + 2;
     const lattice = new Float64Array(nx * nz);
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) lattice[j * nx + i] = dHash(ix0 + i, iz0 + j);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) lattice[j * nx + i] = hash12(ix0 + i, iz0 + j);
     const fade = (t) => t * t * (3 - 2 * t);
     const col = new Int32Array(w);
     const u = new Float64Array(w);
@@ -2216,20 +2220,11 @@ uniform vec2 uFireTilt; // the fire's light leaning to one side, per texel from 
 uniform vec3 uSparks[3]; // where the sparks are (texels) and how bright (hearthSparks)
 uniform float uFireOn; // 0 -> 1 as the mask comes in
 uniform float uLantern; // the lantern's breath, about 1 (lanternBreath)
-float hHash(vec2 p) {
-  vec3 q = fract(vec3(p.xyx) * 0.1031);
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.x + q.y) * q.z);
-}
-float hNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hHash(i), hHash(i + vec2(1.0, 0.0)), f.x), mix(hHash(i + vec2(0.0, 1.0)), hHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
+${VALUE_NOISE}
 // noise that changes where it lies, never drifting (the embers)
 float hBreath(vec2 p, float t) {
   float i = floor(t);
-  return mix(hNoise(p + i * 17.31), hNoise(p + (i + 1.0) * 17.31), smoothstep(0.0, 1.0, t - i));
+  return mix(valueNoise(p + i * 17.31), valueNoise(p + (i + 1.0) * 17.31), smoothstep(0.0, 1.0, t - i));
 }
 // a flame's colour follows its heat: yellower as it flares, redder as it sinks (k^(1, 1.3, 1.8),
 // to within 1 % over the flicker's range)
@@ -2241,9 +2236,9 @@ vec3 hHeat(float k) {
 // broad tongues and finer licks rising through the fire at their own pace, mostly from below (the
 // flame reaching up); z: how far a tongue reaches here, which also brightens it
 vec3 hLick(vec2 s, float t) {
-  float a = hNoise(vec2(s.x / 15.0, s.y / 20.0 - t * 2.2));
-  float b = hNoise(vec2(s.x / 7.0 + 17.0, s.y / 10.0 - t * 4.6));
-  float c = hNoise(vec2(s.x / 18.0 + 41.0, s.y / 15.0 - t * 2.7));
+  float a = valueNoise(vec2(s.x / 15.0, s.y / 20.0 - t * 2.2));
+  float b = valueNoise(vec2(s.x / 7.0 + 17.0, s.y / 10.0 - t * 4.6));
+  float c = valueNoise(vec2(s.x / 18.0 + 41.0, s.y / 15.0 - t * 2.7));
   return vec3((a - 0.5) * 5.0 + (b - 0.5) * 1.6, -(c - 0.4) * 6.5, c);
 }
 // the sparks, soft as the painting is (sigma ~1.7 of the earlier painting's texels)
