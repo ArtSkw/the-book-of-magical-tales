@@ -3145,7 +3145,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   // and its textures sent to the GPU a frame at a time; then (swapHD, each frame) it takes the
   // light one's place the first frame that one is out of view, so no one sees it change. False
   // when there is no light one on the desk (the caller places this one instead).
-  const ready = {};
+  const ready = new Map(); // name -> { obj, sphere: where its light one stands }
   room.prepareHD = async (name, obj, camera) => {
     if (!placed[name]) return false;
     poseProp(name, obj, room.propEnv);
@@ -3159,18 +3159,16 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
     }
     await renderer.compileAsync(obj, camera, scene);
     obj.updateMatrixWorld(true);
-    ready[name] = { obj, sphere: new THREE.Box3().setFromObject(placed[name]).getBoundingSphere(new THREE.Sphere()) };
+    ready.set(name, { obj, sphere: new THREE.Box3().setFromObject(placed[name]).getBoundingSphere(new THREE.Sphere()) });
     return true;
   };
   const frustum = new THREE.Frustum();
   const viewProj = new THREE.Matrix4();
   room.swapHD = (camera, anyway = false) => {
-    const names = Object.keys(ready);
-    if (!names.length) return;
+    if (!ready.size) return; // (every frame: nothing made unless one waits)
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const name of names) {
-      const { obj, sphere } = ready[name];
+    for (const [name, { obj, sphere }] of ready) {
       if (!anyway && frustum.intersectsSphere(sphere)) continue;
       const old = placed[name];
       // (a lost GL context given back since it was posed renewed the environment, and
@@ -3196,7 +3194,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
       });
       pictures.forEach((p) => p?.close?.());
       placed[name] = obj;
-      delete ready[name];
+      ready.delete(name);
     }
   };
   // a lost GL context given back: the environment map is a rendered texture (nothing to upload it
