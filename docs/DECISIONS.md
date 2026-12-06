@@ -21,6 +21,13 @@ bibles and the prompt builders; this log keeps the why.
   shelves) as the style for the other walls, and the darkest floor lifted from near-black to a
   very dark brown in the upright openings (the spec's "no black in the room" wins over "the app's
   frames change by under 2 %").
+  At the stage 3 gate (2026-12-06) the author rejected the left side wall's scroll racks: out of
+  focus, the rows of small scrolls read as strange blobs on shelves, not as anything. A new
+  subject is to be found for it, in a medieval room with a hobbit-hole warmth. Approved: the
+  candle's answer on the left wall only, at 0.39 (the spec's 0.04 was invisible; on bay L it would
+  make the night in the window flicker); the lute and the bench on the right wall and the door as
+  painted stay. The left wall is to be darkened about 20 % (so the corner reads deeper than bay L),
+  but only once it is repainted.
 
 - **2026-12-04: the desk and the chamber raised to the book's level.** Up close the desk and
   its props read as a game asset (tiled red-brown wood, 512 px props, the chest cut to 12 % of its
