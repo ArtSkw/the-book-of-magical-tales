@@ -74,7 +74,11 @@ PANELS = {
                       # blobs: its exposure (0.5) and the scrolls' contrast (0.55) brought down to the
                       # right wall's, the quietest in the room, as the candle stands before it
                       fill=(770, 1320, 180, 900, 15, 0.55), dim=[(1318, 1329, 0, 1024, 0.4), (318, 692, 140, 930, 0.75)],
-                      sat=1.08, lift=(-3.7, -4.3, 1.8)),
+                      sat=1.08, lift=(-3.7, -4.3, 1.8),
+                      # its painted floorboards (the wall's foot, under FLOOR_LINE) down to half, so
+                      # they meet the 3D floor near its value and stand as no lit band over it (the
+                      # in-app review)
+                      floor_dim=0.5),
     # (room-side-right.txt, 1536 x 1024): the whole wall, from the corner with bay R (the painting's
     # left edge) to the open front (its right edge); as the left wall
     "side-right": dict(raw="room-side-right.png", wall="right", u=(-5.4, 7.5), y=(FLOOR, CEIL), tpu=64,
@@ -83,7 +87,8 @@ PANELS = {
                        # from its review: the crock's glint under the first plate's (the plates are
                        # the wall's focus); the middle plaster panel and the lit strip beside the
                        # corner post down to the plaster round them (it lies far from the fire)
-                       dim=[(125, 220, 500, 625, 0.6), (725, 995, 150, 930, 0.82), (34, 95, 140, 930, 0.8)]),
+                       dim=[(125, 220, 500, 625, 0.6), (725, 995, 150, 930, 0.82), (34, 95, 140, 930, 0.8)],
+                       floor_dim=0.5),
 }
 
 
