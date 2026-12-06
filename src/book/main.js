@@ -43,6 +43,7 @@
 //                       *At) are silent.
 //   gate=0              no "tap to open" gate: the intro plays on its own (as with actions=)
 //   dpr=1.5             pin the canvas resolution
+//   tier=low|high       start as a weak device would, or as a full one (see LOW)
 //   deskDetail=0|1      the desk's finest detail (its scratches and micro-grain) off / on from the start
 //                       (else on, off on a weak device; see adaptResolution)
 //   hd=1                the props' full detail fetched at once and swapped in view (room.js loadPropsHD)
