@@ -2,8 +2,9 @@
 
 Every third-party file here is **CC0 1.0 (public domain)**; no attribution is required, but sources
 are recorded so they can be re-downloaded or swapped. Everything else in this folder was made for
-this project (generated or baked by script). Textures and models: about 5.2 MB; the sounds in
-`sound/` are listed with their sources in `scripts/sfx/` (`picks.json`, `manifest.json`).
+this project (generated or baked by script). Textures and models: about 7.1 MB, 1.8 MB of it the
+full-detail props in `models/hd/`, fetched only after the book opens; the sounds in `sound/` are
+listed with their sources in `scripts/sfx/` (`picks.json`, `manifest.json`).
 
 ## Third-party (CC0)
 
