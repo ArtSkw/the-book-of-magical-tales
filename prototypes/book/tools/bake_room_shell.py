@@ -6,6 +6,7 @@
 # which never fetch it.
 #   bake_room_shell.py <out webp> [quality]   (run from this folder, after bake_room.py lens)
 # Panels, each from prototypes/graded/ when it exists (a panel not yet painted keeps a flat slot):
+#   bayL    room-bay-left.png   the bay left of the hearth's, x -8..-2.6 (bake_room_bay.py left)
 #   upperC  room-upper-c.png    the upper part of the hearth's bay, y 1.03..2.78 (bake_room.py lens)
 import os
 import sys
@@ -15,11 +16,12 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 GRADED = os.path.join(HERE, "../../graded")
 AW, AH = 2048, 1024
-GUTTER = 8
+GUTTER = 4  # (the smooth sampling reaches two texels past an edge; slots stand 8 apart)
 # slot: x, y (px from the atlas's top left), w, h; the panel's size in units; its grid of colours
 # (columns x rows, corners included). As ATLAS and SHELL_GRID in room.js.
 SLOTS = {
-    "upperC": dict(rect=(0, 718, 806, 168), units=(8.4, 1.7497), grid=(18, 5), src="room-upper-c.png"),
+    "bayL": dict(rect=(0, 0, 518, 712), units=(5.4, 7.4207), grid=(12, 16), src="room-bay-left.png"),
+    "upperC": dict(rect=(0, 720, 806, 168), units=(8.4, 1.7497), grid=(18, 5), src="room-upper-c.png"),
 }
 
 

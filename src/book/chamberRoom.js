@@ -11,9 +11,10 @@
 // carries the light the room is painted in (lightAt, §3.5): warm, dark, brown, never black, the
 // hearth's terracotta on the plaster beside it. The three flames breathe on it there, each at its
 // own pace (the hearth slow and near it, the lantern almost still, the candle a faint, quicker
-// answer on the left wall), a multiply per vertex. Panels with a painting (the hearth bay's upper
-// part for now) come from one atlas (textures/room_shell.webp, bake_room_shell.py), fetched once the
-// book lies open (paint) and faded in over the vertex colours; those carry each panel's colours
+// answer on the left wall), a multiply per vertex. Panels with a painting (so far the bay left of
+// the hearth's and the hearth bay's upper part) come from one atlas (textures/room_shell.webp,
+// bake_room_shell.py), fetched once the book lies open (paint) and faded in over the vertex
+// colours; those carry each panel's colours
 // seen very much out of focus (PANELS, grid), so the room is whole from its first frame at no
 // cost in bytes, and stays so on a weak device and with Save-Data, which never fetch it.
 // The beams' faces, the wall plate along the top of the back wall and the two curved braces that
@@ -33,9 +34,15 @@ const APRON = { x0: -12, x1: 13, z1: 13 }; // the floor in the dark round the dr
 // as the painting holds them (printed by the bake).
 const ATLAS = { w: 2048, h: 1024 };
 const PANELS = {
+  // the bay left of the hearth's, x -8..-2.6, from the painting's bottom edge to the ceiling
+  // (prompts/room-bay-left.txt, bake_room_bay.py)
+  bayL: {
+    slot: [0, 0, 518, 712],
+    grid: "12x16:36271e39281d3a291d3a291d3a291d3b291d3b291d3b291d3c291d3c291d3d291d3d2a1e36271e39281d3a291d3a291d3a291d3b291d3b291d3c291d3d291d3e291d3e291d3e2a1e37281e39291d3a291d3b291d3b291d3c291d3e291d3f2a1e402a1d432a1d422a1d3f2a1e38281d39291d3a291d3b291d3b291d3d291d3f2b223a2d2d3c2c28462a1e492a1d422a1e38281d3a291d3b291d3b291d3c291d3f2a1d3d2d2935323a3830344b2b20542b1d482b1e38281d3a291d3b291d3b291d3c291d402a1e402d273a34393d3335542d20642e1d522c1e38281d3a291d3c291d3c291d3d291d3f2a1e402c244434314c332f61302271311e5c2e1f38281d3a291d3c291d3c291d3d291d3f2a1e412b21452d254f2d245e2e2070311e66301f38281d3a291d3c291d3f2a1d3d291d3f2a1d422b1e462b1e4a2b1e4d2b1d632e1d652f1e38281d3b291d3c291d3e291d3f2a1d472c1d56301d532e1d492b1d4a2b1d612e1d65301f38281d3a291d3c291d3c291d3f2a1d462b1d562f1d542e1d462b1d4b2a1d582d1d602f1e38281d3a291d3c291d3c291d3f2a1d432a1d482c1d4c2e1f4c2d1e502b1d5f2c1d602e1e38281d3a291d3c291d3c291d3e2a1d412a1d442a1d472b1d492b1d4c2b1d5f2d1d622e1e38281d3a291d3c291d3c291d3e2a1d3f2a1d412a1d442a1d472a1d4c2b1d5c2d1d612e1e39281d3b291d3d291d3e291d412a1d432a1d472a1d4d2b1d552c1d622d1d71301d6c301e39281d3c291d3d291d402a1d432a1d462a1d4b2b1d512b1d5a2c1d672e1d702f1d672f1e",
+  },
   // the upper part of the hearth's bay, y 1.03..2.78 (bake_room.py lens)
   upperC: {
-    slot: [0, 718, 806, 168],
+    slot: [0, 720, 806, 168],
     grid: "18x5:3c2a1e3a291d3a291d3b291d3b291d3b291d3b291d3b291d3b291d3b291d3b291d3a291d3a291d3a291d3a291d3a291d3a291d3c2a1e3c2a1e3b291d3b291d3c291d3c291d3c291d3c291d3c291d3b291d3c291d3c291d3b291d3b291d3b291d3a291d3a291d3a291d3c2a1e3d2a1e3c291d3e291d402a1d412a1d402a1d402a1d3e2a1d3d2a1d3e2a1d3f2a1d3e2a1d3d2a1d3c2a1d3b291d3b291d3b291d3c2a1e3e2a1e402a1d462a1d492b1d4a2c1d4a2c1d482c1d432b1d402b1d452c1e462d1e452d1e412c1e3e2b1d3d2a1d3c291d3b291d3d2a1f3f2a1e442a1d4e2b1d522d1d522f1d552f1d522e1d4a2d1d452d1e4c2e1f51301f4e2f1f472e1f412c1e3e2b1d3d2a1d3c291d3d2a1f",
   },
 };
@@ -64,8 +71,12 @@ const grade = (y) => (y <= 0.4 ? 1 : y < 1 ? 1 - (0.3 * (y - 0.4)) / 0.6 : y < 2
 export function makeChamberRoom({ at, smooth, weak, renderer }) {
   const { wall, fire, lantern, flame } = at;
   const Z = at.wallZ - 0.01; // the shell's back wall, just behind the painting: no seam, never a crack
+  // (on an edge two panels share, a vertex takes the first one's colour: the hearth bay's upper part
+  // first, so the hidden ring behind the painting's top edge, which shows by a hair at its rim from
+  // above, has the colours of what is just over it)
   const rects = {
     upperC: { x0: wall.x0, x1: wall.x1, y0: wall.y1, y1: wall.y2 },
+    bayL: { x0: BOX.x0, x1: wall.x0, y0: wall.y0, y1: BOX.y1 },
   };
   const grids = {};
   for (const [name, p] of Object.entries(PANELS)) {
@@ -163,14 +174,13 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
   // the back wall: the left bay, the hearth's bay (behind its painting, and the painting's upper part
   // above it), the right bay, and the wall up to the ceiling; columns closer near the posts, where
   // the hearth's light falls off within a unit
-  const r = rects.upperC;
   const ucols = range(wall.x0, wall.x1, grids.upperC.nx - 1);
   const urows = range(wall.y1, wall.y2, grids.upperC.ny - 1);
-  const xs = [BOX.x0 - 0.1, -7.2, -6.4, -5.6, -4.8, -4.1, -3.6, -3.2, -2.85, ...ucols, wall.x1 + 0.25, 6.5, 7.2, 7.9, 8.5, BOX.x1 + 0.1];
-  const ys = [F - 0.1, -2.2, -1.5, -0.8, -0.2, 0.4, ...urows, 3.2, 3.9, BOX.y1 + 0.05];
+  const xs = [BOX.x0 - 0.1, BOX.x0, -7.2, -6.4, -5.6, -4.8, -4.1, -3.6, -3.2, -2.85, ...ucols, wall.x1 + 0.25, 6.5, 7.2, 7.9, 8.5, BOX.x1 + 0.1];
+  const ys = [F - 0.1, wall.y0, -2.2, -1.5, -0.8, -0.2, 0.4, ...urows, 3.2, 3.9, BOX.y1, BOX.y1 + 0.05];
   grid((x, y) => [x, y, Z], xs, ys, [0, 0, 1], {
     colour: (x, y, z) => panelAt(x, y) ?? lightAt(x, y, z),
-    cell: (x, y) => (x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1 ? "upperC" : null),
+    cell: (x, y) => Object.keys(rects).find((k) => x > rects[k].x0 && x < rects[k].x1 && y > rects[k].y0 && y < rects[k].y1) ?? null,
     // (deep behind the painting: never seen; a ring is kept round its edges)
     skip: (x0, x1, y0, y1) => x0 > wall.x0 + 0.4 && x1 < wall.x1 - 0.4 && y1 < wall.y1 - 0.3,
   });

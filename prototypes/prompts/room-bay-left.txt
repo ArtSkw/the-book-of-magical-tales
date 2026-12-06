@@ -1,0 +1,20 @@
+REFS: room-wall.png
+SIZE: 1024x1536, portrait. OPAQUE (no transparency, no alpha).
+
+USE: the attached picture is the far wall of a small chamber, with its hearth. Paint the part of the SAME wall that lies directly to the LEFT of it: a stretch about 1.45 m wide and 2.2 m tall, from the floor to the ceiling. It is later put out of focus by a lens blur and seen dimly behind a candle-lit desk, so paint it IN FOCUS with clear shapes; do not blur it.
+
+VIEW: a straight-on, flat elevation of ONE wall: no perspective convergence, no side walls. The bottom edge is the floor line: a strip about 5% of the height of warm, worn oak floorboards. The top 8% is a dark oak ceiling beam running across.
+
+THE WALL: the same warm earthen plaster, hand-smoothed and slightly uneven. At the RIGHT edge, the full height of the picture, a dark oak post about 6% of the width: it is the same post that stands at the left edge of the reference.
+
+CONTENT, everything standing on the floor or fixed to the wall:
+- from 45% to 90% of the width: a high-backed wooden settle (a fireside bench for two) against the wall, its seat at about 22% of the height and the top of its back at about 45%. A folded woollen blanket in dusty red lies over its right arm, and one plump cushion sits on the seat.
+- above the settle, centred at about 68% of the width, from 52% to 76% of the height: a small round-topped window set deep in the thick wall, four leaded panes, a little clay jug on its sill. Through it a deep, quiet night sky, dark blue-grey, with a thin crescent moon low in the lower right pane, soft and cool ivory, and three or four faint stars. The moon is small and gentle, not a bright disc. No trees, no landscape.
+- from the left edge to 38% of the width: tall oak shelves from the floor almost to the beam, full of leather-bound books, a few jars and a small wooden box, with two or three thin gilt bands on spines. This side is in deep shadow and half lost.
+- under the beam at the top right, a curved oak brace rising from the post towards the beam.
+
+LIGHT AND COLOUR: the fire is OUTSIDE the picture, low on the right. It lights the right faces of things: the post's left side stays dark, the settle's right arm, the blanket and the cushion catch a warm orange rim, the plaster nearest the post is terracotta and falls to deep warm umber by the middle of the picture. The left third is the darkest part. The window is the only cool note: it is DIM, darker than the lit plaster, with a faint cool light on its sill and on the top edge of the settle's back. Overall DARK and calm. Muted palette: terracotta, umber, oak brown, dusty red, brass, and one small dark blue-grey. The top and the left side fall off softly into warm darkness.
+
+STYLE: a painterly matte painting for a cosy fantasy film interior, in warm oil or gouache: broad confident brushwork, simple readable shapes, a clear plan of light and dark, no ink outlines, no texture noise. Never photographic, never 3D-rendered, never cartoon. Match the attached reference exactly in brushwork, palette, plaster, oak and the scale of things: this picture is another part of the same room.
+
+AVOID: people, animals, faces; any text, letters, numbers or runes (spines, maps and scrolls stay plain); weapons, antlers, skulls; anything copied from a film set; modern objects; strong perspective; a ceiling; lens flare, light rays, floating sparks, smoke; soft focus or blur; busy detail; pure black; white.
