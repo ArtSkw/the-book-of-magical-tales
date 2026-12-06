@@ -98,8 +98,8 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
     upperC: { on: "back", u0: wall.x0, u1: wall.x1, y0: wall.y1, y1: wall.y2 },
     bayL: { on: "back", u0: BOX.x0, u1: wall.x0, y0: wall.y0, y1: BOX.y1 },
     bayR: { on: "back", u0: wall.x1, u1: BOX.x1, y0: wall.y0, y1: BOX.y1 },
-    sideL: { on: "left", u0: at.wallZ, u1: BOX.z1, y0: F, y1: BOX.y1, flip: true },
-    sideR: { on: "right", u0: at.wallZ, u1: BOX.z1, y0: F, y1: BOX.y1 },
+    sideL: { on: "left", u0: Z, u1: BOX.z1, y0: F, y1: BOX.y1, flip: true },
+    sideR: { on: "right", u0: Z, u1: BOX.z1, y0: F, y1: BOX.y1 },
   };
   // how far across its picture a point at u lies (0 at the picture's left edge, 1 at its right)
   const across = (r, u) => (r.flip ? (r.u1 - u) / (r.u1 - r.u0) : (u - r.u0) / (r.u1 - r.u0));
@@ -212,8 +212,10 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
     // (deep behind the painting: never seen; a ring is kept round its edges)
     skip: (x0, x1, y0, y1) => x0 > wall.x0 + 0.4 && x1 < wall.x1 - 0.4 && y1 < wall.y1 - 0.3,
   });
-  // the side walls, from behind the back wall to the open front, the floor to the ceiling
-  const zs = [at.wallZ - 0.1, at.wallZ, -4.6, -3.6, -2.6, -1.6, -0.6, 0.4, 1.4, 2.4, 3.4, 4.6, 5.8, BOX.z1];
+  // the side walls, from behind the back wall to the open front, the floor to the ceiling; painted
+  // from the back wall's own plane (Z), so no sliver of the unpainted strip behind it stands in
+  // front of it at the corner (a bright hairline there, the strip's light over a dimmed painting)
+  const zs = [at.wallZ - 0.1, Z, -4.6, -3.6, -2.6, -1.6, -0.6, 0.4, 1.4, 2.4, 3.4, 4.6, 5.8, BOX.z1];
   const hs = [F - 0.1, F, -1.8, -0.7, 0.4, 1.5, 2.6, 3.6, BOX.y1, BOX.y1 + 0.05];
   grid((z, y) => [BOX.x0, y, z], zs, hs, [1, 0, 0], { colour: (x, y, z) => panelAt("left", z, y) ?? lightAt(x, y, z), on: "left" });
   grid((z, y) => [BOX.x1, y, z], zs, hs, [-1, 0, 0], { colour: (x, y, z) => panelAt("right", z, y) ?? lightAt(x, y, z), on: "right" });
