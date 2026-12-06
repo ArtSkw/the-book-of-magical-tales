@@ -1236,7 +1236,7 @@ const DESK = {
   // the butterfly key over the shrinkage split (§3 mark 11), slid along x from (-1.38, 1.08) into
   // the tablet's opening frame; the split runs 0.62 of its length to the left of it, 0.38 to the right
   mend: [-0.42, 1.08],
-  chest: { x: 1.9, z: -1.3, rot: -0.35, hx: 0.262, hz: 0.149 }, // its footprint, for the dust in its lee
+  chest: { x: 1.9, z: -1.3, rot: -0.35, hx: 0.262, hz: 0.149 }, // where it stands (poseProp) and its footprint, for the dust in its lee
 };
 // The desk's slow noises (its drift in tone, the growth rings' wander, its age, where it is
 // rubbed) change only a few times a unit, yet would cost every pixel five value noises and twenty
@@ -2900,7 +2900,7 @@ function poseProp(name, obj, env) {
     return fit(0.19, new THREE.Vector3(1.5, 0, -0.78)); // 5 cm across the bowl, a real cup
   }
   if (name === "brass_pot") return fit(0.26, new THREE.Vector3(-1.66, 0, -0.18), 0.4);
-  if (name === "chest") return fit(0.56, new THREE.Vector3(1.9, 0, -1.3), -0.35);
+  if (name === "chest") return fit(0.56, new THREE.Vector3(DESK.chest.x, 0, DESK.chest.z), DESK.chest.rot);
   if (name === "brass_vase") return fit(0.36, new THREE.Vector3(-0.62, 0, -1.3), 0, true);
   return 0;
 }
@@ -2912,8 +2912,10 @@ function poseProp(name, obj, env) {
 function placeProp(name, obj, env, deskShadows) {
   if (!obj) return null;
   const h = poseProp(name, obj, env);
-  // its shadow, from where it actually touches the desk (`shape`: the core and tail, see makeShadows)
-  const shade = (rotY, shape, round = true) => {
+  // its shadow, from where it actually touches the desk, turned as it is (`shape`: the core and
+  // tail, see makeShadows)
+  const shade = (shape, round = true) => {
+    const rotY = obj.rotation.y;
     const fp = contactFootprint(obj, rotY);
     if (!fp) return;
     const r = Math.max(fp.hx, fp.hz);
@@ -2925,16 +2927,17 @@ function placeProp(name, obj, env, deskShadows) {
   const out = [obj];
   if (name === "apple") {
     // a sphere touches at a point: its shadow is the overhang's, darkest at the touch
-    deskShadows.add({ x: 1.66, z: -0.6, hx: 0.075, hz: 0.075, h, near: 0.02, far: 0.03, core: 0.82 });
-  } else if (name === "goblet") shade(0, { near: 0.012, far: 0.015 });
-  else if (name === "brass_pot") shade(0.4, { near: 0.012, far: 0.018, surface: "cloth" });
-  else if (name === "chest") shade(-0.35, { near: 0.012, far: 0.03 }, false);
+    deskShadows.add({ x: obj.position.x, z: obj.position.z, hx: 0.075, hz: 0.075, h, near: 0.02, far: 0.03, core: 0.82 });
+  } else if (name === "goblet") shade({ near: 0.012, far: 0.015 });
+  else if (name === "brass_pot") shade({ near: 0.012, far: 0.018, surface: "cloth" });
+  else if (name === "chest") shade({ near: 0.012, far: 0.03 }, false);
   else if (name === "brass_vase") {
-    shade(0, { near: 0.012, far: 0.018 });
+    shade({ near: 0.012, far: 0.018 });
+    const { x, z } = obj.position;
     const bunch = makeLavender({ stems: 30, len: 0.55, seed: 44, lying: false, spread: 0.62, droop: 0.5 });
-    bunch.position.set(-0.62, 0.36 - 0.55 * 0.42 + 0.02, -1.3);
+    bunch.position.set(x, 0.36 - 0.55 * 0.42 + 0.02, z);
     shadows(bunch, false);
-    out.push(bunch, fallenBuds(10, -0.62, -1.3, 0.12, 52, 0.05));
+    out.push(bunch, fallenBuds(10, x, z, 0.12, 52, 0.05));
   }
   return out;
 }
