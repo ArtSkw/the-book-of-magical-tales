@@ -17,6 +17,10 @@ bibles and the prompt builders; this log keeps the why.
   film-mode depth of field for now. Rejected: a fully built 3D room (direction C), several
   milliseconds a frame and a game-asset look; a wider flat wall (A), still a backdrop in an orbit.
   Built on its own branch and PR, after the desk PR.
+  At the first gate the author approved the left bay painting (the settle, the moonlit window, the
+  shelves) as the style for the other walls, and the darkest floor lifted from near-black to a
+  very dark brown in the upright openings (the spec's "no black in the room" wins over "the app's
+  frames change by under 2 %").
 
 - **2026-12-04: the desk and the chamber raised to the book's level.** Up close the desk and
   its props read as a game asset (tiled red-brown wood, 512 px props, the chest cut to 12 % of its
