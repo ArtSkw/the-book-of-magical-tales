@@ -43,6 +43,8 @@
 //                       *At) are silent.
 //   gate=0              no "tap to open" gate: the intro plays on its own (as with actions=)
 //   dpr=1.5             pin the canvas resolution
+//   deskDetail=0|1      the desk's finest detail (its scratches and micro-grain) off / on from the start
+//                       (else on, off on a weak device; see adaptResolution)
 //   hd=1                the props' full detail fetched at once and swapped in view (room.js loadPropsHD)
 import * as THREE from "three";
 import { createBook, thicknessFor, sideProfile, leafSwing, W, D, BT, SQUARE, HINGE } from "./book.js";
@@ -241,19 +243,28 @@ const SOFT = SOFT_GPU.test(gpuName);
 const LOW = rp.get("tier") === "low" || (rp.get("tier") !== "high" && (SOFT || (navigator.deviceMemory || 8) <= 2 || LOW_GPU.test(gpuName) || renderer.capabilities.maxTextureSize < 4096));
 const DPR = rp.has("dpr") ? clamp(rnum("dpr", 1), 0.5, 3) : Math.min(window.devicePixelRatio || 1, SOFT ? 1 : LOW ? 1.5 : 2);
 renderer.setPixelRatio(DPR);
-// If the device cannot hold ~60 fps at full resolution, step the canvas resolution down
-// (page textures keep their resolution). Pinned when ?dpr= is given.
-const adapt = { dpr: DPR, frames: [], last: 0, enabled: !rp.has("dpr") };
+// If the device cannot hold ~60 fps, first let the desk's finest detail go (its scratches and
+// micro-grain, faded out over half a second; the author's choice, docs/DECISIONS.md 2026-12-06),
+// then step the canvas resolution down (page textures keep their resolution). Neither comes back.
+// A weak device starts without that detail, as it starts with a smaller canvas. Off when ?dpr= is
+// given.
+const detail0 = rp.has("deskDetail") ? rp.get("deskDetail") === "1" : !LOW;
+const adapt = { dpr: DPR, detail: detail0, fade: +detail0, frames: [], last: 0, enabled: !rp.has("dpr") };
 function adaptResolution(dt, now) {
-  if (!adapt.enabled || adapt.dpr <= 1.25) return;
+  if (!adapt.enabled || (adapt.dpr <= 1.25 && !adapt.detail)) return;
   adapt.frames.push(dt);
   if (adapt.frames.length < 120) return;
   const sorted = adapt.frames.sort((a, b) => a - b);
   const median = sorted[60];
   adapt.frames = [];
   if (median > 19 && now - adapt.last > 3000 && !state.turning && !state.riffle) {
-    adapt.dpr = Math.max(1.25, +(adapt.dpr - 0.35).toFixed(2));
     adapt.last = now;
+    if (adapt.detail) {
+      adapt.detail = false;
+      console.info(`[book] frame median ${median.toFixed(1)} ms; the desk's finest detail let go`);
+      return;
+    }
+    adapt.dpr = Math.max(1.25, +(adapt.dpr - 0.35).toFixed(2));
     renderer.setPixelRatio(adapt.dpr);
     renderer.setSize(window.innerWidth, window.innerHeight);
     console.info(`[book] frame median ${median.toFixed(1)} ms; canvas DPR lowered to ${adapt.dpr}`);
@@ -2682,6 +2693,7 @@ function perfTick(now, cpuMs) {
     textures: info.memory.textures,
     geometries: info.memory.geometries,
     dpr: adapt.dpr,
+    deskDetail: +adapt.fade.toFixed(2),
     canvas: `${renderer.domElement.width}x${renderer.domElement.height}`,
     pageTex: `${pageSize.w}x${pageSize.h}`,
     bodySize: artist?.lastBodySize,
@@ -2730,6 +2742,11 @@ function frame() {
   room.candle.flameMat.uniforms.uTime.value = motion ? t : 0;
   room.candle.flameMat.uniforms.uPower.value = 1.12 * f;
   room.candleLight(f, light, motion ? t : 0); // the flame's reflection in the desk's wax
+  // the desk's finest detail fading out, once adaptResolution has let it go
+  if (!adapt.detail && adapt.fade > 0) {
+    adapt.fade = Math.max(0, adapt.fade - dt * 2);
+    room.deskDetail(adapt.fade * adapt.fade * (3 - 2 * adapt.fade));
+  }
   room.bookLies(book.cover); // the crease under the front board as it lies on the desk
   room.dust.mat.uniforms.uTime.value = motion ? t : 0;
   room.dust.mat.uniforms.uPx.value = adapt.dpr * window.innerHeight * 0.0036;
@@ -2901,6 +2918,7 @@ async function init() {
   // the room meanwhile (it does not need them)
   room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, parchmentImg: loaded.parchment, shadowSize: LOW ? 1024 : 2048, weak: LOW });
   room.base = { key: room.key.intensity, glow: room.glow.intensity };
+  room.deskDetail(adapt.fade); // (a weak device starts without the desk's finest detail)
   // (no await from here until the book's first pages are drawn: a resize or a font arriving
   // meanwhile would find a book with no pages yet)
   const props = await propsIn;
