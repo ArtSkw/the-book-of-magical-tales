@@ -70,13 +70,25 @@ PANELS = {
                       # The author asked for the wall a fifth darker than the scroll racks (exposure
                       # 0.4) and the candle's glow halved. At 0.4 the painting sinks under the room's
                       # firelit air (the smooth max below) and the bed is gone: on screen its shapes
-                      # span 28-31 of 255. Its shapes need 0.85 to part (28-38); what the darkening
-                      # was for is kept instead, measured on screen (k = 1): the corner's end
-                      # darker than bay L's corner, the wall's brightest under bay L's settle.
-                      # So: the stool's candle and the warm pocket it lights on the pillow down to
-                      # 0.55 of their painted value (the flame to 0.41), the bare plaster panel at
-                      # the front to 0.8, the shelves at the corner left as painted (no lift)
-                      dim=[(1100, 1290, 470, 780, 0.55, 70), (1212, 1258, 640, 720, 0.75, 14), (300, 525, 160, 905, 0.8, 30)],
+                      # span 28-31 of 255. So the exposure stays at 0.85, where its shapes part,
+                      # and the fifth comes from a lower air on this wall (`air`, below): on screen
+                      # (k = 1) the wall's mean 29.8 -> 24.7, its corner's end under bay L's, its
+                      # brightest under bay L's settle. And the stool's candle and the warm pocket it lights under the pillow down
+                      # to 0.55 of their painted value, the pillow to 0.6 (at 0.55 the bed no
+                      # longer read in T8), the bare plaster panel at the front to 0.8, the shelves
+                      # at the corner left as painted (no lift)
+                      dim=[(1100, 1290, 620, 780, 0.55, 30), (1065, 1270, 460, 620, 0.6, 30),
+                           (1212, 1258, 640, 760, (0.75, 0.56, 0.5), 14), (300, 525, 160, 905, 0.8, 30),
+                           # (the box bed's review: the sheet's turned-down corner, which out of focus
+                           # made a bright V with the pillow, brought down, clear of the pillow; the
+                           # flame turned from yellow towards the umber round it, so it no longer
+                           # reads as a second flame beside the desk's; the bed's back board, lit
+                           # over the pillow, kept darker than it)
+                           (920, 1060, 550, 690, 0.7, 30), (1060, 1200, 625, 690, 0.7, 20), (1170, 1290, 250, 470, 0.75, 30)],
+                      # and darker than bay L where it meets it: the room's air on this wall at 0.82
+                      # of its own, so its darks are not all lifted to one level (a further 0.85 at
+                      # the corner's end took it under the room's floor, #120a06, in T8)
+                      air=0.82,
                       # its painted floorboards (the wall's foot, under FLOOR_LINE) down to half, so
                       # they meet the 3D floor near its value and stand as no lit band over it (the
                       # in-app review)
@@ -144,8 +156,9 @@ box_mask = lambda c0, c1, r0, r1, e: smoothstep(c0 - e, c0 + e, rx) * smoothstep
 # retouches in the painting before its lens, from its review or the author's gate: `dim`, boxes
 # brought down by a factor (a rim lit from the wrong side, a panel of plaster brighter than the
 # things round it, a candle's glow), feathered 4 px unless a sixth number says otherwise
+# (a factor may be three, one a channel: a flame turned from yellow towards umber)
 for c0, c1, r0, r1, k, *e in P.get("dim", []):
-    raw = raw * (1 - (1 - k) * box_mask(c0, c1, r0, r1, e[0] if e else 4))[..., None]
+    raw = raw * (1 - (1 - np.array(k, np.float32)) * box_mask(c0, c1, r0, r1, e[0] if e else 4)[..., None])
 lin = disc_blur(to_linear(raw), R_LENS)
 # placed: the floor line at FLOOR_LINE, scaled (in linear light) to the panel's size
 top = ROW_FLOOR - (Y1 - FLOOR_LINE) * PPU
@@ -221,8 +234,10 @@ if "window" in P:
     pale = smoothstep(0.07, 0.14, Yn)[..., None]
     night = Yn[..., None] * (tint + (np.array([0.97, 1.0, 1.08], np.float32) - tint) * pale)
 # firelit air: the darks lifted softly towards it (a smooth max), as the hearth's painting; never
-# the night
-air = to_srgb(AIR)
+# the night. `air`: a panel's own air, a share of the room's (a wall that must read darker than
+# its neighbour, its shapes still parted)
+AIR_P = AIR * P.get("air", 1.0)
+air = to_srgb(AIR_P)
 a = to_srgb(L)
 kk = 0.25 * air
 a = air + kk * np.logaddexp(0, (a - air) / kk)
@@ -233,9 +248,9 @@ if "window" in P:
     wx, wy = ua + (0.5 * (c0 + c1) - C0) / PPU, Y1 - (r1 - top) / PPU
     wash = 0.35 * np.exp(-(((XX - wx) / 0.75) ** 2 + ((YY - (wy - 0.2)) / 0.4) ** 2)) * (1 - cool)
     L = L + (L @ LUMA)[..., None] * (tint * 0.9 - L / np.maximum((L @ LUMA)[..., None], 1e-6)) * wash[..., None]
-    T = AIR + (0.028 * tint - AIR) * cool[..., None]
+    T = AIR_P + (0.028 * tint - AIR_P) * cool[..., None]
 else:
-    T = np.broadcast_to(AIR, L.shape)
+    T = np.broadcast_to(AIR_P, L.shape)
 # the wall above graded down towards the air, more gently than above the hearth (§3.5: there the
 # wall is a tall plain plaster; here the window and the shelves keep a little of themselves); the
 # window dims towards its own darkest
