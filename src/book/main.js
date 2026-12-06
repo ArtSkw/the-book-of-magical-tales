@@ -46,7 +46,7 @@
 //   hd=1                the props' full detail fetched at once and swapped in view (room.js loadPropsHD)
 import * as THREE from "three";
 import { createBook, thicknessFor, sideProfile, leafSwing, W, D, BT, SQUARE, HINGE } from "./book.js";
-import { createRoom, loadProps, loadPropsHD, bakeMicroGrain, CANDLE } from "./room.js";
+import { createRoom, loadProps, loadPropsHD, bakeMicroGrain, bakeDeskNoise, CANDLE } from "./room.js";
 import { createPageArtist, makeGrain, PAGE_ASPECT, PAGE_UNITS_W, PAGE_UNITS_H, TEXT_MARGINS } from "./pageArt.js";
 import { allImageSources, spreadImage, normaliseImage } from "./pages.js";
 import { storyFor, ui } from "./story.js";
@@ -514,9 +514,12 @@ async function loadAll() {
   // it as soon as it is in, while the rest still loads
   const desk = Promise.all([tx("desk_diff"), tx("desk_nor", false)]);
   const micro = desk.then(([map, normal]) => (LOW ? null : bakeMicroGrain({ map, normal })));
-  const [[wood, woodN], woodMicro, textures, images_] = await Promise.all([
+  // and its slow noises (room.js), baked while the bytes are on their way
+  const noise = new Promise((done) => setTimeout(done)).then(bakeDeskNoise);
+  const [[wood, woodN], woodMicro, woodNoise, textures, images_] = await Promise.all([
     desk,
     micro,
+    noise,
     Promise.all([
       tx("leather_diff"), tx("leather_nor", false), tx("leather_rough", false),
       tx("boardin_diff"), tx("boardin_nor", false), tx("boardin_orm", false),
@@ -538,7 +541,7 @@ async function loadAll() {
   const fontsOk = await fontsReady;
   if (!fontsOk) console.warn("[book] EB Garamond not usable in canvas yet; pages will be redrawn when it arrives");
   return {
-    wood: { map: wood, normal: woodN, micro: woodMicro },
+    wood: { map: wood, normal: woodN, micro: woodMicro, noise: woodNoise },
     book: {
       leather: { map: lea, normal: leaN, rough: leaR },
       boardIn: { map: binC, normal: binN, orm: binO },

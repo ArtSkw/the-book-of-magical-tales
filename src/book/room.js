@@ -1220,6 +1220,7 @@ function makeDust(count = 170) {
 // - the room's fill falls off away from the candle (DESK.fill), so the desk sinks into its corners;
 // - the only gloss is the flame's own reflection (see "the flame in the wax"): the key, the
 //   glow and the moon light the wood but leave no highlight of their own on it.
+const DESK_TOP = { x: 2.3, z0: -1.77, z1: 1.53, y0: -0.14 }; // the desk top's half width, its back and front edges, its underside
 const DESK = {
   joints: [-1.2, -0.14, 0.96], // the seams between the four boards (z)
   pegX: 2.12,
@@ -1237,6 +1238,19 @@ const DESK = {
   mend: [-0.42, 1.08],
   chest: { x: 1.9, z: -1.3, rot: -0.35, hx: 0.262, hz: 0.149 }, // its footprint, for the dust in its lee
 };
+// The desk's slow noises (its drift in tone, the growth rings' wander, its age, where it is
+// rubbed) change a few times a unit, yet the shader worked them out on every pixel: five value
+// noises, twenty hashes. They are baked once instead (bakeDeskNoise) into a half-float texture of
+// `h` units a texel, a band per board (each board has its own noise) with a margin round it, so
+// the filter never mixes two boards; the shader takes them in one tap, within ~0.2 % of the noise.
+const DESK_NOISE = (() => {
+  const h = 0.008;
+  const pad = 2 * h;
+  const z = [DESK_TOP.z0, ...DESK.joints, DESK_TOP.z1]; // the boards' edges
+  const rows = [0, 1, 2, 3].map((b) => Math.ceil((z[b + 1] - z[b] + 2 * pad) / h));
+  const start = rows.map((_, b) => rows.slice(0, b).reduce((a, r) => a + r, 0));
+  return { h, pad, z, rows, start, x0: -DESK_TOP.x - pad, w: Math.ceil((2 * (DESK_TOP.x + pad)) / h), height: start[3] + rows[3] };
+})();
 const DESK_GLSL = /* glsl */ `
 varying vec3 vDeskW;
 varying vec3 vDeskN;
@@ -1247,6 +1261,9 @@ uniform float uFlameI; // its brightness in the wax (flicker and the intro's lig
 #ifndef DESK_WEAK
 uniform sampler2D uMicro; // the micro-grain (bakeMicroGrain)
 #endif
+uniform sampler2D uDeskNoise; // the slow noises (bakeDeskNoise)
+// where each board's band of it begins, in texel rows, less the band's own z over a texel
+const float DN_ROW[4] = float[4](${DESK_NOISE.start.map((r, b) => (r - (DESK_NOISE.z[b] - DESK_NOISE.pad) / DESK_NOISE.h).toFixed(4)).join(", ")});
 float dHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
   q += dot(q, q.yzx + 33.33);
@@ -1472,11 +1489,14 @@ const DESK_MAP = /* glsl */ `
     dMicTilt = (dMic.gb * 2.0 - 1.0) * dMicK;
   }
   #endif
+  // the slow noises, baked (bakeDeskNoise): the drift in tone (r), the rings' wander (g), age (b),
+  // rubbing (a)
+  vec4 dSlow = texture2D(uDeskNoise, vec2((P.x - ${DESK_NOISE.x0.toFixed(3)}) / ${(DESK_NOISE.w * DESK_NOISE.h).toFixed(3)}, (P.y / ${DESK_NOISE.h.toFixed(3)} + DN_ROW[bi]) / ${DESK_NOISE.height.toFixed(1)}));
   // the oak: its own colour, a slow drift in tone along the grain, the scan's grain over it
-  float dDrift = dNoise(vec2(P.x * 2.6, P.y * 7.0) + float(bi) * 13.0) - 0.5;
+  float dDrift = dSlow.r - 0.5;
   // the growth rings: long bands ~0.014 apart along the board, wandering a little as real rings
   // do, a narrow darker latewood in each (faded out where a pixel would span several)
-  float dRing = (P.y + 0.05 * dNoise(vec2(P.x * 1.1, P.y * 2.5) + float(bi) * 5.0) + 0.16 * dNoise(vec2(P.x * 0.35, P.y * 0.9) + float(bi) * 3.0)) * 72.0;
+  float dRing = (P.y + dSlow.g) * 72.0;
   float dRf = fract(dRing);
   float dLate = smoothstep(0.5, 0.72, dRf) * (1.0 - smoothstep(0.82, 1.0, dRf));
   dLate *= (0.12 + 0.1 * dNoise(vec2(P.x * 0.9, floor(dRing) * 0.37))) * (1.0 - smoothstep(0.3, 0.7, fwidth(dRing))) * topF;
@@ -1494,12 +1514,12 @@ const DESK_MAP = /* glsl */ `
   // wear and patina (the author, docs/DECISIONS.md: the old scan's character, kept sharp)
   // - age: the scan's own slow light and dark (its blurred self, already read), broken by a
   //   slower drift of the desk's own, so no blotch is found twice
-  float dAgeN = dNoise(vec2(P.x * 1.3, P.y * 2.6) + float(bi) * 9.0);
+  float dAgeN = dSlow.b;
   dCol *= mix(1.0, clamp(dLum(dSoft) / ${(0.2126 * DESK.scan[0] + 0.7152 * DESK.scan[1] + 0.0722 * DESK.scan[2]).toFixed(4)}, 0.55, 1.5), 0.7) * (0.82 + 0.36 * dAgeN);
   // - rubbed patches: the polish gone dull and a little paler, most where hands and sleeves go
   //   (the front third, either side of the book), here and there elsewhere
   float dHands = clamp(smoothstep(0.5, 1.2, P.y) + 0.5 * (1.0 - smoothstep(0.0, 0.5, abs(abs(P.x) - 1.25))), 0.0, 1.0);
-  float dRubN = dNoise(vec2(P.x * 3.4, P.y * 6.0) + float(bi) * 4.0 + 17.0);
+  float dRubN = dSlow.a;
   float dRub = smoothstep(0.55 - 0.2 * dHands, 0.8, dRubN + 0.25 * (dGrain - 1.0)) * topF;
   dCol = mix(dCol, mix(dCol, vec3(dLum(dCol)), 0.18) * 1.32, dRub * 0.85);
   dRough = mix(dRough, 0.62, dRub * 0.6);
@@ -1634,6 +1654,74 @@ export function bakeMicroGrain(wood) {
   return t;
 }
 
+// The shader's dHash, in float32 as the GPU works it, so the baked noise is the shader's own (a GPU
+// that fuses its multiply-adds lands a lattice value a hair off: ~1 % at worst, lost in a slow noise)
+const f32 = Math.fround;
+const DHASH = [f32(0.1031), f32(33.33)];
+function dHash(x, y) {
+  const [k, c] = DHASH;
+  let qx = f32(x * k);
+  let qy = f32(y * k);
+  qx -= Math.floor(qx);
+  qy -= Math.floor(qy);
+  const qz = qx;
+  const d = f32(f32(f32(qx * f32(qy + c)) + f32(qy * f32(qz + c))) + f32(qz * f32(qx + c)));
+  const p = f32(f32(f32(qx + d) + f32(qy + d)) * f32(qz + d));
+  return p - Math.floor(p);
+}
+// The desk's slow noises, baked (see DESK_NOISE): each the shader's own dNoise at the texel's
+// middle, its lattice hashed once per point. A few ms, once, while the textures load (main.js);
+// its pixels stay in memory (a DataTexture), so a lost GL context gets it back.
+export function bakeDeskNoise() {
+  const { h, pad, z, rows, start, x0, w, height } = DESK_NOISE;
+  const sum = new Float32Array(w * height * 4);
+  // k times dNoise(vec2(x * fx, z * fz) + o) into channel ch, over board b's band
+  const add = (b, ch, fx, fz, o, k = 1) => {
+    const px = (i) => (x0 + (i + 0.5) * h) * fx + o;
+    const pz = (r) => (z[b] - pad + (r + 0.5) * h) * fz + o;
+    const ix0 = Math.floor(px(0));
+    const iz0 = Math.floor(pz(0));
+    const nx = Math.floor(px(w - 1)) - ix0 + 2;
+    const nz = Math.floor(pz(rows[b] - 1)) - iz0 + 2;
+    const lattice = new Float64Array(nx * nz);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) lattice[j * nx + i] = dHash(ix0 + i, iz0 + j);
+    const fade = (t) => t * t * (3 - 2 * t);
+    const col = new Int32Array(w);
+    const u = new Float64Array(w);
+    for (let i = 0; i < w; i++) {
+      const p = px(i);
+      col[i] = Math.floor(p) - ix0;
+      u[i] = fade(p - Math.floor(p));
+    }
+    for (let r = 0; r < rows[b]; r++) {
+      const p = pz(r);
+      const v = fade(p - Math.floor(p));
+      const lo = (Math.floor(p) - iz0) * nx;
+      const hi = lo + nx;
+      for (let i = 0, o4 = (start[b] + r) * w * 4 + ch; i < w; i++, o4 += 4) {
+        const c = col[i];
+        const a = lattice[lo + c] + (lattice[lo + c + 1] - lattice[lo + c]) * u[i];
+        const e = lattice[hi + c] + (lattice[hi + c + 1] - lattice[hi + c]) * u[i];
+        sum[o4] += k * (a + (e - a) * v);
+      }
+    }
+  };
+  for (let b = 0; b < 4; b++) {
+    add(b, 0, 2.6, 7.0, b * 13); // the drift in tone
+    add(b, 1, 1.1, 2.5, b * 5, 0.05); // the rings' wander
+    add(b, 1, 0.35, 0.9, b * 3, 0.16);
+    add(b, 2, 1.3, 2.6, b * 9); // age
+    add(b, 3, 3.4, 6.0, b * 4 + 17); // rubbing
+  }
+  const data = new Uint16Array(sum.length);
+  for (let i = 0; i < sum.length; i++) data[i] = THREE.DataUtils.toHalfFloat(sum[i]);
+  const t = new THREE.DataTexture(data, w, height, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
 // The desk's material: MeshStandardMaterial with its colour, roughness and normal from DESK_MAP
 // and its light trimmed (see the head of this section). `weak`: no micro-grain or flecks.
 function deskMaterial(wood, weak) {
@@ -1643,6 +1731,7 @@ function deskMaterial(wood, weak) {
     uFlame: { value: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z) },
     uFlameI: { value: DESK.gleam },
     uMicro: { value: wood.micro }, // (null on a weak device, which does not read it)
+    uDeskNoise: { value: wood.noise },
   };
   const mat = new THREE.MeshStandardMaterial({ map: wood.map, normalMap: wood.normal, envMapIntensity: 0.22 });
   if (weak) mat.defines = { DESK_WEAK: "" };
@@ -1727,7 +1816,6 @@ function makeWaxDrops() {
 // anything lying on either (the letter from 0.002, the ribbons' silk); no polygon offset, which at a
 // grazing view would pull it over them
 const SURFACE = { wood: 0.0009, cloth: 0.0042 };
-const DESK_TOP = { x: 2.3, z0: -1.77, z1: 1.53, y0: -0.14 }; // the desk top's half width, its back and front edges, its underside
 const shadowVert = /* glsl */ `
 attribute vec4 aQuad;  // the quad's half size and centre, in the footprint's own frame
 attribute vec4 aFoot;  // the footprint's half size and corner radius; how much wider the core is on its z sides
