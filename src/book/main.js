@@ -47,6 +47,8 @@
 //   deskDetail=0|1      the desk's finest detail (its scratches and micro-grain) off / on from the start
 //                       (else on, off on a weak device; see adaptResolution)
 //   hd=1                the props' full detail fetched at once and swapped in view (room.js loadPropsHD)
+//   void=1              the clear colour magenta: any pixel the room leaves uncovered shows
+//                       (prototypes/capture.mjs voids counts them over the chamber's test set)
 import * as THREE from "three";
 import { createBook, thicknessFor, sideProfile, leafSwing, W, D, BT, SQUARE, HINGE } from "./book.js";
 import { createRoom, loadProps, loadPropsHD, bakeMicroGrain, bakeDeskNoise, CANDLE } from "./room.js";
@@ -2927,6 +2929,7 @@ async function init() {
   room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, parchmentImg: loaded.parchment, shadowSize: LOW ? 1024 : 2048, weak: LOW });
   room.base = { key: room.key.intensity, glow: room.glow.intensity };
   room.deskDetail(adapt.fade); // (a weak device starts without the desk's finest detail)
+  if (rp.get("void") === "1") scene.background = new THREE.Color(0xff00ff); // (review: see the header)
   // (no await from here until the book's first pages are drawn: a resize or a font arriving
   // meanwhile would find a book with no pages yet)
   const props = await propsIn;
