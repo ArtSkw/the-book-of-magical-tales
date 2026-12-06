@@ -1,0 +1,19 @@
+REFS: room-wall.png, room-bay-left.png
+SIZE: 1024x1536, portrait. OPAQUE (no transparency, no alpha).
+
+USE: the FIRST attached picture is the far wall of a small chamber, with its hearth, bookcase, lantern, and a cloak and staff by its right edge. The SECOND attached picture is the stretch of the same wall to the LEFT of the hearth, already painted and approved: it shows the brushwork, palette, light and the scale of things this picture must match exactly. Paint the part of the SAME wall that lies directly to the RIGHT of the first picture, at the same scale as the second: the wall is narrow here, about 85 cm wide before it turns a corner, and 2.2 m tall, from the floor to the ceiling. Do not repeat anything from either reference. It is later put out of focus by a lens blur, so paint it IN FOCUS with clear shapes; do not blur it.
+
+VIEW: a straight-on, flat elevation of ONE wall: no perspective convergence, no side walls. The bottom edge is the floor line: a strip about 10% of the height of warm, worn oak floorboards, as in the second reference. The top 8% is a dark oak ceiling beam running across.
+
+THE WALL: the same warm earthen plaster. At the LEFT edge, the full height, a dark oak post about 6% of the width: it is the same post that stands at the right edge of the first reference. The wall ends at 56% of the width, where it turns a corner into deep shadow.
+
+CONTENT, everything in the LEFT 56% of the picture:
+- from 10% to 38% of the width: a low, round-topped door of wide oak planks, CLOSED, in a plain oak frame, its arched top at about 63% of the height (it echoes the hearth's arch). Two long iron strap hinges on its right side and one iron ring handle on its left at about 30% of the height. A woven draught mat lies on the floor before it.
+- from 41% to 54% of the width: two wooden pegs in the plaster, one above the other. A small wide-brimmed felt hat hangs from the upper peg, at about 58% of the height, and a leather satchel from the lower, at about 44%. They are the traveller's things, soft dark shapes.
+- from 56% to the right edge: plain, very dark plaster in deep shadow, nothing on it.
+
+LIGHT AND COLOUR: both lights are OUTSIDE the picture on the left: the fire, far and low, and nearer, a small lantern at about a third of the height. The door frame's left jamb and the left edges of the planks catch a thin warm gold line; the ring handle has one small glint; the hat's brim and the satchel's flap a faint warm edge. Everything else is deep warm umber and oak brown, and it grows darker towards the right and the top. Overall the DARKEST part of the room, calm, nothing hidden in it. No blue, no saturated colour.
+
+STYLE: a painterly matte painting for a cosy fantasy film interior, in warm oil or gouache: broad confident brushwork, simple readable shapes, a clear plan of light and dark, no ink outlines, no texture noise. Never photographic, never 3D-rendered, never cartoon. Match the attached references exactly in brushwork, palette, plaster, oak and the scale of things: this picture is another part of the same room.
+
+AVOID: people, animals, faces; any text, letters, numbers or runes (spines, maps and scrolls stay plain); weapons, antlers, skulls; anything copied from a film set; modern objects; strong perspective; a ceiling; lens flare, light rays, floating sparks, smoke; soft focus or blur; busy detail; pure black; white.
