@@ -40,6 +40,17 @@ bibles and the prompt builders; this log keeps the why.
   then asked for a performance pass before the PR: the opening frame cost about 9.6 ms on an M4
   against about 6.3 ms on `main`, and the GPU cost should come back near `main` with the look
   unchanged.
+  The pass reached opening 9.2 ms against 7.0 on `main` (measured alternately; the rest is the
+  approved desk detail). Baking the desk's marks into a texture was rejected: at a size an iPad can
+  hold (16 MB) it visibly softens the butterfly key, the split and the seams. The author chose
+  (2026-12-06) to let the desk's finest detail go first on a device that can't keep up: the fine
+  scratches and the micro-grain switch off before the canvas resolution steps down; on a device
+  with headroom the desk stays as approved.
+  The author also asked for the room to stop being a flat backdrop: a wider or moving camera (a
+  trailer, a portfolio cover) shows the painting's edges as black, left of the hearth and in a
+  strip at the top. The room should exist all round the desk, as a full 3D room or a 3D room
+  built from 2D layers, in the painting's look; the desk and the book stay the focus, the room
+  mostly out of focus. Ideation goes to Fable first.
 
 - **2026-11-19: Node 26 for CI and local work.** After the November 2026 Node security release
   (HIGH on 26.x, 24.x and 22.x) the author chose to move to the 26 LTS line. CI built on 22 and
