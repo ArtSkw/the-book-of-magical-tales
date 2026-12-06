@@ -61,7 +61,12 @@ async function launch(extra = []) {
     async close() {
       proc.kill();
       await sleep(300);
-      rmSync(prof, { recursive: true, force: true });
+      // (Chrome may still be writing its profile as it goes)
+      try {
+        rmSync(prof, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      } catch {
+        console.warn(`(left ${prof})`);
+      }
     },
   };
 }
