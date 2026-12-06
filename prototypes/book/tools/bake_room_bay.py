@@ -12,7 +12,7 @@
 import os
 import sys
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 from texlib import smoothstep
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,18 +58,30 @@ PANELS = {
                   # its red brought to the hearth wall's (red to green about 2 on screen, not 2.4);
                   # the lantern's glow on the jamb and the floor before it kept under the hearth
                   # wall's right third, so no brighter band stands at the seam
-                  desat=0.75, seam_dim=(0.8, 0.5), floor_dim=0.7),
+                  sat=0.75, seam_dim=(0.8, 0.5), floor_dim=0.7),
     # (room-side-left.txt, 1536 x 1024): the whole wall, from the open front (the painting's left
     # edge) to the corner with bay L (its right edge, where bay L's shelves come round); its painted
     # beam at the ceiling; falling into the dark towards the front
     "side-left": dict(raw="room-side-left.png", wall="left", u=(7.5, -5.4), y=(FLOOR, CEIL), tpu=64,
                       row_floor=926, cols=(0, 1536), corner="right", corner_w=0.35, gain=0.6,
-                      front=(0.5, 7.0, 0.6)),
+                      front=(0.5, 7.0, 0.6),
+                      # from its review: the scroll ends' dark centres filled, so they blur to soft
+                      # blobs and never to pairs of rings (eyes in the dark); the rim on the corner
+                      # post's left face (lit from the wrong side) down to the post; the bare plaster
+                      # panel, the brightest broad area, down by a quarter; its red brought a little
+                      # toward bay L's; the shelves at the corner lifted as bay L's are, so they come
+                      # round it
+                      fill=(770, 1320, 180, 900, 15, 0.7), dim=[(1318, 1329, 0, 1024, 0.4), (318, 692, 140, 930, 0.75)],
+                      sat=1.08, lift=(-3.7, -4.3, 1.8)),
     # (room-side-right.txt, 1536 x 1024): the whole wall, from the corner with bay R (the painting's
     # left edge) to the open front (its right edge); as the left wall
     "side-right": dict(raw="room-side-right.png", wall="right", u=(-5.4, 7.5), y=(FLOOR, CEIL), tpu=64,
                        row_floor=904, cols=(0, 1536), corner="left", corner_w=0.4, gain=0.5,
-                       front=(0.5, 7.0, 0.6)),
+                       front=(0.5, 7.0, 0.6),
+                       # from its review: the crock's glint under the first plate's (the plates are
+                       # the wall's focus); the middle plaster panel and the lit strip beside the
+                       # corner post down to the plaster round them (it lies far from the fire)
+                       dim=[(125, 220, 500, 625, 0.6), (725, 995, 150, 930, 0.82), (34, 95, 140, 930, 0.8)]),
 }
 
 
@@ -117,8 +129,23 @@ POST = np.array([0.0495, 0.0247, 0.0152], np.float32)
 NIGHT = np.array([0.0437, 0.0571, 0.1095], np.float32)  # #1e2740 on screen (the panes' ceiling)
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
 
-raw = np.asarray(Image.open(src).convert("RGB"), np.float32) / 255.0
+raw = np.array(Image.open(src).convert("RGB"), np.float32) / 255.0
 ry, rx = np.mgrid[0 : raw.shape[0], 0 : raw.shape[1]].astype(np.float32)
+box_mask = lambda c0, c1, r0, r1, e: smoothstep(c0 - e, c0 + e, rx) * smoothstep(c1 + e, c1 - e, rx) * smoothstep(r0 - e, r0 + e, ry) * smoothstep(r1 + e, r1 - e, ry)
+# retouches in the painting before its lens, from its review (§5 item 15: nothing may read as a
+# face at any blur). `fill`: in a box, every dark centre smaller than `size` px filled (a closing)
+# and the contrast cut to k of itself round a local average, so small rings (scroll ends seen
+# end-on) blur to soft blobs, never to pairs of bright rings; `dim`: boxes brought down by a factor
+# (a rim lit from the wrong side, a panel of plaster brighter than the shelves)
+if "fill" in P:
+    c0, c1, r0, r1, size, k = P["fill"]
+    u8 = Image.fromarray(np.clip(raw * 255 + 0.5, 0, 255).astype(np.uint8))
+    closed = np.asarray(u8.filter(ImageFilter.MaxFilter(size)).filter(ImageFilter.MinFilter(size)), np.float32) / 255
+    local = np.asarray(Image.fromarray(np.clip(closed * 255 + 0.5, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2 * size)), np.float32) / 255
+    m = box_mask(c0, c1, r0, r1, 8)[..., None]
+    raw = raw + (local + (closed - local) * k - raw) * m
+for c0, c1, r0, r1, k in P.get("dim", []):
+    raw = raw * (1 - (1 - k) * box_mask(c0, c1, r0, r1, 4))[..., None]
 lin = disc_blur(to_linear(raw), R_LENS)
 # placed: the floor line at FLOOR_LINE, scaled (in linear light) to the panel's size
 top = ROW_FLOOR - (Y1 - FLOOR_LINE) * PPU
@@ -162,9 +189,9 @@ if P["wall"] == "left":
     # the candle's faint, still light on the left wall (lightAt)
     plan = plan * (1 + 0.06 * np.exp(-((ZZ - FLAME[2]) ** 2 + (YY - FLAME[1]) ** 2) / 12))
 L = L * plan[..., None]
-if "desat" in P:
+if "sat" in P:
     Yd = (L @ LUMA)[..., None]
-    L = Yd + (L - Yd) * P["desat"]
+    L = Yd + (L - Yd) * P["sat"]
 if "floor_dim" in P:
     L = L * (1 - (1 - P["floor_dim"]) * smoothstep(FLOOR_LINE + 0.1, FLOOR_LINE - 0.1, YY))[..., None]
 if "seam_dim" in P:
