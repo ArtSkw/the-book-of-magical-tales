@@ -28,6 +28,13 @@ bibles and the prompt builders; this log keeps the why.
   make the night in the window flicker); the lute and the bench on the right wall and the door as
   painted stay. The left wall is to be darkened about 20 % (so the corner reads deeper than bay L),
   but only once it is repainted.
+  Of three drafts for the left wall (a tapestry with an oak, a box bed in an alcove, copper pans
+  on a rail; `room-side-left-a/b/c`), the author chose the box bed (2026-12-07): a curtained bed
+  built into the wall, a pillow and a quilt, a candle on a stool. It is the one that tells
+  something (a room where a child is read to at bedtime). Its candle is dimmed by about half, so
+  the pillow's glow does not pull the eye from the book. The tapestry read as almost nothing out
+  of focus; the copper read best but made the room a kitchen. The rule behind it: a wall seen out
+  of focus carries a few large shapes, never rows of small things.
 
 - **2026-12-04: the desk and the chamber raised to the book's level.** Up close the desk and
   its props read as a game asset (tiled red-brown wood, 512 px props, the chest cut to 12 % of its
