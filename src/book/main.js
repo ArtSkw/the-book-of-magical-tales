@@ -43,9 +43,13 @@
 //                       *At) are silent.
 //   gate=0              no "tap to open" gate: the intro plays on its own (as with actions=)
 //   dpr=1.5             pin the canvas resolution
+//   tier=low|high       start as a weak device would, or as a full one (see LOW)
+//   deskDetail=0|1      the desk's finest detail (its scratches and micro-grain) off / on from the start
+//                       (else on, off on a weak device; see adaptResolution)
+//   hd=1                the props' full detail fetched at once and swapped in view (room.js loadPropsHD)
 import * as THREE from "three";
 import { createBook, thicknessFor, sideProfile, leafSwing, W, D, BT, SQUARE, HINGE } from "./book.js";
-import { createRoom, loadProps, CANDLE } from "./room.js";
+import { createRoom, loadProps, loadPropsHD, bakeMicroGrain, bakeDeskNoise, CANDLE } from "./room.js";
 import { createPageArtist, makeGrain, PAGE_ASPECT, PAGE_UNITS_W, PAGE_UNITS_H, TEXT_MARGINS } from "./pageArt.js";
 import { allImageSources, spreadImage, normaliseImage } from "./pages.js";
 import { storyFor, ui } from "./story.js";
@@ -240,19 +244,28 @@ const SOFT = SOFT_GPU.test(gpuName);
 const LOW = rp.get("tier") === "low" || (rp.get("tier") !== "high" && (SOFT || (navigator.deviceMemory || 8) <= 2 || LOW_GPU.test(gpuName) || renderer.capabilities.maxTextureSize < 4096));
 const DPR = rp.has("dpr") ? clamp(rnum("dpr", 1), 0.5, 3) : Math.min(window.devicePixelRatio || 1, SOFT ? 1 : LOW ? 1.5 : 2);
 renderer.setPixelRatio(DPR);
-// If the device cannot hold ~60 fps at full resolution, step the canvas resolution down
-// (page textures keep their resolution). Pinned when ?dpr= is given.
-const adapt = { dpr: DPR, frames: [], last: 0, enabled: !rp.has("dpr") };
+// If the device cannot hold ~60 fps, first let the desk's finest detail go (its scratches and
+// micro-grain, faded out over half a second; the author's choice, docs/DECISIONS.md 2026-12-06),
+// then step the canvas resolution down (page textures keep their resolution). Neither comes back.
+// A weak device starts without that detail, as it starts with a smaller canvas. Off when ?dpr= is
+// given.
+const detail0 = rp.has("deskDetail") ? rp.get("deskDetail") === "1" : !LOW;
+const adapt = { dpr: DPR, detail: detail0, fade: +detail0, frames: [], last: 0, enabled: !rp.has("dpr") };
 function adaptResolution(dt, now) {
-  if (!adapt.enabled || adapt.dpr <= 1.25) return;
+  if (!adapt.enabled || (adapt.dpr <= 1.25 && !adapt.detail)) return;
   adapt.frames.push(dt);
   if (adapt.frames.length < 120) return;
   const sorted = adapt.frames.sort((a, b) => a - b);
   const median = sorted[60];
   adapt.frames = [];
   if (median > 19 && now - adapt.last > 3000 && !state.turning && !state.riffle) {
-    adapt.dpr = Math.max(1.25, +(adapt.dpr - 0.35).toFixed(2));
     adapt.last = now;
+    if (adapt.detail) {
+      adapt.detail = false;
+      console.info(`[book] frame median ${median.toFixed(1)} ms; the desk's finest detail let go`);
+      return;
+    }
+    adapt.dpr = Math.max(1.25, +(adapt.dpr - 0.35).toFixed(2));
     renderer.setPixelRatio(adapt.dpr);
     renderer.setSize(window.innerWidth, window.innerHeight);
     console.info(`[book] frame median ${median.toFixed(1)} ms; canvas DPR lowered to ${adapt.dpr}`);
@@ -509,9 +522,17 @@ async function loadAll() {
   const fontsReady = fontsUsable();
   const firstArt = wantArt(criticalArt(), true); // the rest streams in once the veil lifts
   const tx = (name, srgb = true) => loadTex(T + name + ".webp", srgb);
-  const [textures, images_] = await Promise.all([
+  // the desk's scan (its roughness comes from its grain, room.js), and its micro-grain baked from
+  // it as soon as it is in, while the rest still loads
+  const desk = Promise.all([tx("desk_diff"), tx("desk_nor", false)]);
+  const micro = desk.then(([map, normal]) => (LOW ? null : bakeMicroGrain({ map, normal })));
+  // and its slow noises (room.js), baked while the bytes are on their way
+  const noise = new Promise((done) => setTimeout(done)).then(bakeDeskNoise);
+  const [[wood, woodN], woodMicro, woodNoise, textures, images_] = await Promise.all([
+    desk,
+    micro,
+    noise,
     Promise.all([
-      tx("desk_diff"), tx("desk_nor", false), tx("desk_rough", false),
       tx("leather_diff"), tx("leather_nor", false), tx("leather_rough", false),
       tx("boardin_diff"), tx("boardin_nor", false), tx("boardin_orm", false),
       tx("spine_diff"), tx("spine_nor", false), tx("spine_orm", false),
@@ -523,7 +544,7 @@ async function loadAll() {
   ]);
   // the desk's own textures are in (on a slow line they had its whole width): now the props
   const props = loadProps(BASE);
-  const [wood, woodN, woodR, lea, leaN, leaR, binC, binN, binO, spC, spN, spO, brC, brR, paperN, weaveN, runner, feather, chamberWall] = textures;
+  const [lea, leaN, leaR, binC, binN, binO, spC, spN, spO, brC, brR, paperN, weaveN, runner, feather, chamberWall] = textures;
   const [parchment, coverArt] = images_;
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   for (const t of [binC, binN, binO, spC, spN, spO, paperN]) t.anisotropy = aniso;
@@ -532,7 +553,7 @@ async function loadAll() {
   const fontsOk = await fontsReady;
   if (!fontsOk) console.warn("[book] EB Garamond not usable in canvas yet; pages will be redrawn when it arrives");
   return {
-    wood: { map: wood, normal: woodN, rough: woodR },
+    wood: { map: wood, normal: woodN, micro: woodMicro, noise: woodNoise },
     book: {
       leather: { map: lea, normal: leaN, rough: leaR },
       boardIn: { map: binC, normal: binN, orm: binO },
@@ -2632,6 +2653,7 @@ function endIntro() {
   showChrome();
   renderer.shadowMap.needsUpdate = true;
   sound.arrive(soundSpot()); // the first tale's opening theme, once the book lies open
+  propsHD();
 }
 function showChrome() {
   els.chrome.forEach((c) => c.classList.remove("hidden"));
@@ -2672,6 +2694,7 @@ function perfTick(now, cpuMs) {
     textures: info.memory.textures,
     geometries: info.memory.geometries,
     dpr: adapt.dpr,
+    deskDetail: +adapt.fade.toFixed(2),
     canvas: `${renderer.domElement.width}x${renderer.domElement.height}`,
     pageTex: `${pageSize.w}x${pageSize.h}`,
     bodySize: artist?.lastBodySize,
@@ -2719,6 +2742,13 @@ function frame() {
   room.candle.core.material.opacity = 0.22 * f;
   room.candle.flameMat.uniforms.uTime.value = motion ? t : 0;
   room.candle.flameMat.uniforms.uPower.value = 1.12 * f;
+  room.candleLight(f, light, motion ? t : 0); // the flame's reflection in the desk's wax
+  // the desk's finest detail fading out, once adaptResolution has let it go
+  if (!adapt.detail && adapt.fade > 0) {
+    adapt.fade = Math.max(0, adapt.fade - dt * 2);
+    room.deskDetail(adapt.fade * adapt.fade * (3 - 2 * adapt.fade));
+  }
+  room.bookLies(book.cover); // the crease under the front board as it lies on the desk
   room.dust.mat.uniforms.uTime.value = motion ? t : 0;
   room.dust.mat.uniforms.uPx.value = adapt.dpr * window.innerHeight * 0.0036;
   room.chamber.update(t, light, motion); // the hearth, and the room coming up with the candle
@@ -2804,6 +2834,7 @@ function frame() {
     camera.lookAt(target);
   }
 
+  room.swapHD(camera, HD_NOW);
   renderer.render(scene, camera);
   if (renderer.shadowMap.needsUpdate && !state.turning && !state.riffle && !(state.intro && !state.intro.done)) renderer.shadowMap.needsUpdate = false;
   placeClasp(); // after the render: the camera's matrices are this frame's
@@ -2871,12 +2902,34 @@ async function placeLate(name, obj) {
   renderer.shadowMap.needsUpdate = true;
 }
 
+// The props' second wave (room.js loadPropsHD): their full detail, fetched once the book lies
+// open (endIntro; without the intro, once it is ready), never on a weak device or with Save-Data
+// on; each takes its place unseen. One that comes before its light one waits for it to be placed
+// (placeLate), and takes the first place itself if that one never came.
+const HD_NOW = rp.get("hd") === "1";
+const firstPlaced = {}; // a light prop that came after PROP_WAIT -> its placing (placeLate)
+let hdWave = false;
+function propsHD(delay = 1500) {
+  if (hdWave || LOW || lean()) return;
+  hdWave = true;
+  setTimeout(() => loadPropsHD(BASE, prepareHD), delay);
+}
+async function prepareHD(name, obj) {
+  await firstPlaced[name];
+  if (!(await room.prepareHD(name, obj, camera))) await placeLate(name, obj);
+}
+
 async function init() {
   resize();
   loaded = await loadAll();
+  const propsIn = propsWithin(loaded.props, PROP_WAIT); // their clock starts now
+  // the room meanwhile (it does not need them)
+  room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, parchmentImg: loaded.parchment, shadowSize: LOW ? 1024 : 2048, weak: LOW });
+  room.base = { key: room.key.intensity, glow: room.glow.intensity };
+  room.deskDetail(adapt.fade); // (a weak device starts without the desk's finest detail)
   // (no await from here until the book's first pages are drawn: a resize or a font arriving
   // meanwhile would find a book with no pages yet)
-  const props = await propsWithin(loaded.props, PROP_WAIT);
+  const props = await propsIn;
   artist = createPageArtist({ parchment: loaded.parchment, grain: makeGrain(256), images: loaded.images });
   book = createBook({ tex: loaded.book });
   scene.add(book.root);
@@ -2884,9 +2937,11 @@ async function init() {
   closeArt(loaded.book.cover); // baked: its pixels go (retitleCover decodes it again)
   ribbons = createRibbons({ tales, book });
   book.root.add(ribbons.group);
-  room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, parchmentImg: loaded.parchment, props, shadowSize: LOW ? 1024 : 2048, weak: LOW });
-  room.base = { key: room.key.intensity, glow: room.glow.intensity };
-  for (const [name, p] of Object.entries(loaded.props)) if (!(name in props)) p.then((obj) => placeLate(name, obj));
+  room.mirror(book.root);
+  for (const [name, obj] of Object.entries(props)) if (obj) scene.add(...(room.place(name, obj) ?? []));
+  for (const [name, p] of Object.entries(loaded.props)) if (!(name in props)) firstPlaced[name] = p.then((obj) => placeLate(name, obj));
+  loaded.props = null; // (settled, they would keep the light props alive after their full detail takes over)
+  if (HD_NOW) propsHD(0);
 
   syncTaleNav(); // the tale tabs first: pan reading measures its stops clear of them
   updatePageSize();
@@ -2954,7 +3009,11 @@ async function init() {
   sound.preloadCore();
   sound.preloadTale(tales[state.tale].id);
   if (!state.intro) sound.arrive({ ...soundSpot(), how: "load" });
+  // the moment the book is ready and the veil begins to lift: what load time is measured to
+  // (prototypes/capture.mjs load)
+  performance.mark("book-ready");
   liftVeil();
+  if (!state.intro) propsHD(); // (with the intro, once the book lies open: endIntro)
   // every other picture now streams in behind the veil (prefetch puts the neighbours first)
   wantArt(artOrder());
   // review aid: the measured body size at the reading pose, readable without a running frame loop
@@ -2971,6 +3030,7 @@ if (Q.perf) {
     state,
     layout,
     camera,
+    room: () => room,
     busy,
     hits: () =>
       (cache.get(keyOf(state.tale, state.spread, "right"))?.hits || []).map((h) => ({

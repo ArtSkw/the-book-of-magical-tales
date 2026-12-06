@@ -4,6 +4,54 @@ Directions the author approved or rejected, with the reason, so no session
 re-opens them. Newest first. The rules that follow from them live in the
 bibles and the prompt builders; this log keeps the why.
 
+- **2026-12-04: the desk and the chamber raised to the book's level.** Up close the desk and
+  its props read as a game asset (tiled red-brown wood, 512 px props, the chest cut to 12 % of its
+  mesh, nothing seated on the wood). The author approved the art direction in
+  `docs/pilot/DESK_ART_DIRECTION.md`: a brown oak top of four pegged boards (not red mahogany, so
+  the runner, the seal and the apple are the only reds), the flame's own reflection in the beeswax
+  as the one living effect, shadows that radiate from the candle with a contact shadow under every
+  object, a history where each mark has a cause (wax and ink as crisp geometry or decals, not a
+  soft map), full-detail props, the apple and goblet enlarged and grouped with the chest, no
+  writing on the sealed letter, one extra prop (a stick of sealing wax with a brass seal bearing
+  the choice rosette). The chamber: first a new bake of the current painting (lens blur, a dimmer,
+  redder hearth, a breathing lantern); a repaint of the lower wall only if that is not enough.
+  Hard limits: no slower to load on a tablet (the critical path gets no more bytes; heavier assets
+  stream in after the book opens and never pop in), the book's own light and colour unchanged, no
+  post-processing, no new dependencies.
+  After the first build the author changed the colour: the brown oak came out too pale and
+  light. The desk keeps the darker, warm tone and value of the old desk (its tone was right, its
+  low-resolution, tiling texture was the problem); the boards, grain, wax, reflection, shadows
+  and marks stay. The micro-grain stays on tablets, kept as cheap as it can be. The scorch and the
+  scraped wax spot are softened, not removed.
+  On the second build the author asked for the long soft shadows of the vase, apple and chest
+  back (radiating from the candle) and for more visible wear and patina up close: the scan's old
+  character (rubbed patches, scratches, worn polish) with the new sharpness. The 6 % cap on marks
+  in the art direction gives way to that.
+  After the props build the author approved the look and decided: the sealing wax and seal move
+  to where the opening frame shows them; the cooler lavender violet (`#5e5684`, dried lavender
+  read as straw in candlelight) stays; the full-detail props swap in only while off screen, with
+  no cross-fade.
+  The chamber: the author chose the new Codex painting of the lower wall (lens-blurred, cropped
+  to the band the camera sees) over the old one, and asked for one more variant with the bookcase
+  lower so the lantern shows in the tablet's landscape opening frame.
+  That variant was dropped (2026-12-05): the landscape frame sees the wall only up to about a third
+  of its height, so the lantern would need a knee-high bookcase, and the upright frame sees only
+  the foot of the wall. The first painting stays; the lantern shows only closer in. The author
+  then asked for a performance pass before the PR: the opening frame cost about 9.6 ms on an M4
+  against about 6.3 ms on `main`, and the GPU cost should come back near `main` with the look
+  unchanged.
+  The pass reached opening 9.2 ms against 7.0 on `main` (measured alternately; the rest is the
+  approved desk detail). Baking the desk's marks into a texture was rejected: at a size an iPad can
+  hold (16 MB) it visibly softens the butterfly key, the split and the seams. The author chose
+  (2026-12-06) to let the desk's finest detail go first on a device that can't keep up: the fine
+  scratches and the micro-grain switch off before the canvas resolution steps down; on a device
+  with headroom the desk stays as approved.
+  The author also asked for the room to stop being a flat backdrop: a wider or moving camera (a
+  trailer, a portfolio cover) shows the painting's edges as black, left of the hearth and in a
+  strip at the top. The room should exist all round the desk, as a full 3D room or a 3D room
+  built from 2D layers, in the painting's look; the desk and the book stay the focus, the room
+  mostly out of focus. Ideation goes to Fable first.
+
 - **2026-11-19: Node 26 for CI and local work.** After the November 2026 Node security release
   (HIGH on 26.x, 24.x and 22.x) the author chose to move to the 26 LTS line. CI built on 22 and
   local work ran on 24; now `.nvmrc` holds `26` and CI reads it with `check-latest: true`, so every
