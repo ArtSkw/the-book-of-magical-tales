@@ -1258,6 +1258,7 @@ uniform vec3 uOak;
 uniform float uEnvSpec;
 uniform vec3 uFlame;   // the flame's heart, world (swaying with its tip)
 uniform float uFlameI; // its brightness in the wax (flicker and the intro's light in it)
+uniform float uDetail; // how much of its finest detail shows, the scratches and the micro-grain (room.deskDetail)
 #ifndef DESK_WEAK
 uniform sampler2D uMicro; // the micro-grain (bakeMicroGrain)
 #endif
@@ -1480,13 +1481,14 @@ const DESK_MAP = /* glsl */ `
   float dGrain = clamp(dLum(dScan) / max(dLum(dSoft), 1e-4), 0.4, 1.9);
   vec2 dMicroUV = vec2(along.x / 0.45, along.y / 0.16) + bUV.yx * 7.0;
   // the micro-grain, baked (bakeMicroGrain): its detail in r, its normal's tilt in g, b; where a
-  // pixel spans more than ~40 of its texels it has averaged out, and is not read at all
+  // pixel spans more than ~40 of its texels it has averaged out, and is not read at all (nor once
+  // uDetail has let it go)
   float dMicro = 1.0;
   vec2 dMicTilt = vec2(0.0);
   #ifndef DESK_WEAK
   vec2 dMdx = dFdx(dMicroUV);
   vec2 dMdy = dFdy(dMicroUV);
-  float dMicK = 1.0 - smoothstep(0.04, 0.08, max(length(dMdx), length(dMdy)));
+  float dMicK = (1.0 - smoothstep(0.04, 0.08, max(length(dMdx), length(dMdy)))) * uDetail;
   if (dMicK > 0.0) {
     vec3 dMic = textureGrad(uMicro, dMicroUV, dMdx, dMdy).rgb;
     dMicro = mix(1.0, clamp(dMic.r * 2.0, 0.3, 2.0), dMicK);
@@ -1537,11 +1539,11 @@ const DESK_MAP = /* glsl */ `
   float dWorn = max(smoothstep(1.47, 1.53, P.y) * (0.4 + 0.6 * dRubN), (1.0 - smoothstep(0.002, 0.009, dJn)) * smoothstep(0.45, 0.75, dRubN) * topF);
   dCol = mix(dCol, mix(dCol, vec3(dLum(dCol)), 0.2) * 1.3, dWorn * 0.7);
   // - fine scratches in the wax, paler where they cut it: three sizes (only where a pixel is small
-  //   enough to hold one)
+  //   enough to hold one, and while uDetail keeps them)
   float dPx = max(length(fwidth(P)), 1e-5);
-  if (dPx < 0.004 && topF > 0.5) {
+  if (dPx < 0.004 && topF > 0.5 && uDetail > 0.0) {
     float sc = max(max(dScratch(P, 0.16, float(bi) * 3.1, dPx), 0.85 * dScratch(P + 0.07, 0.07, float(bi) * 5.7 + 11.0, dPx)), 0.7 * dScratch(P + 0.013, 0.035, float(bi) * 2.3 + 29.0, dPx));
-    sc *= 1.0 - smoothstep(0.0015, 0.004, dPx);
+    sc *= (1.0 - smoothstep(0.0015, 0.004, dPx)) * uDetail;
     dCol = mix(dCol, mix(dCol, vec3(dLum(dCol)), 0.25) * 1.7, sc * 0.8);
     dRough = mix(dRough, 0.8, sc);
   }
@@ -1733,6 +1735,7 @@ function deskMaterial(wood, weak) {
     uEnvSpec: { value: DESK.env },
     uFlame: { value: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z) },
     uFlameI: { value: DESK.gleam },
+    uDetail: { value: 1 },
     uMicro: { value: wood.micro }, // (null on a weak device, which does not read it)
     uDeskNoise: { value: wood.noise },
   };
@@ -3105,6 +3108,9 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   room.mirror = (root) => mirrorRoom(root, room.env);
   // the flame in the wax (see "the desk top"): it breathes with the candle (f: its flicker, light:
   // the intro's share of it) and sways with the flame's tip, as the flame's own shader sways it
+  // the desk's finest detail, its scratches and micro-grain (0 off .. 1 as approved): what goes first
+  // on a device that can't keep up (main.js adaptResolution); off, the shader skips its work
+  room.deskDetail = (k) => (deskTop.uniforms.uDetail.value = k);
   room.candleLight = (f, light, t) => {
     deskTop.uniforms.uFlameI.value = DESK.gleam * f * light;
     const y = 0.8;
