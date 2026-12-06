@@ -43,6 +43,11 @@ bibles and the prompt builders; this log keeps the why.
   the room has something there. The aim was to remove the void and the black, not the shadows;
   the play of light and shade is right.
 
+- **2026-12-06: the full-detail props stay as shipped until the trailer is recorded.** The apple,
+  goblet and vase in full detail differ from the light ones only by 1024 px textures (about 600 KB
+  after the book opens, for things under 200 px in the opening frame), and the chest is 1.16 MB.
+  The author agreed to slim them, but only after the trailer, which shows them close up.
+
 - **2026-12-04: the desk and the chamber raised to the book's level.** Up close the desk and
   its props read as a game asset (tiled red-brown wood, 512 px props, the chest cut to 12 % of its
   mesh, nothing seated on the wood). The author approved the art direction in
