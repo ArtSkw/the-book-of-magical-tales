@@ -216,8 +216,8 @@ feature animation for depth made from flat paintings at different distances.
  W |                 +----------------------------+                           |
  A |  == beam 2, z = -0.6 ==        rug under the desk, x -3.4..3.4, z -2.9..3.3
  L |                                                                          | W
- L | scroll racks, jars                                dresser: plates, mugs  | A
-   | z -5.4..1.5, then dark                            z -4.4..0.5, then pegs | L
+ L | box bed in an alcove, a stool                     dresser: plates, mugs  | A
+   | z -3.5..2.3, a shawl nearer the front             z -4.4..0.5, then pegs | L
    |  == beam 3, z = 2.7 ==                                                   | L
    +- - - - - - - - - - - - - - -  z = 7.5, open - - - - - - - - - - - - - - -+
                                   (the reader)
@@ -308,17 +308,20 @@ are always magnified).
 The paintings carry their own light; nothing in the room is lit by three.js lights. Live light is
 a multiplier per vertex, costing one multiply per pixel:
 
-`colour = painting × dim × (1 + 0.10·wFire·(f − 1) + 0.05·wLantern·(l − 1) + 0.04·wCandle·(c − 1))`
+`colour = painting × dim × (1 + 0.10·wFire·(f − 1) + 0.05·wLantern·(l − 1) + 0.39·wCandle·(c − 1))`
 
 where f, l and c are today's `hearthFlicker`, `lanternBreath` and the candle's flicker, and each
-weight is 1 at its flame and falls to 0 with distance (fire: 0 at 7 units; lantern: 0 at 2.5;
-candle: 0 at 8, on the left wall and bay L only). With reduced motion all three stand still.
+weight is 1 at its flame and falls to 0 with distance (fire: 0 at 7 units; lantern: 0 at 2.5).
+The candle's weight is on the left wall only: whole out to 6.8 units (the wall's nearest point to
+the flame) and gone by 8, so already 0 at the corner. (Approved at the stage 3 gate: the first
+value, 0.04 with a linear falloff, left 0.1 % on the wall, never seen; on bay L the answer set the
+window's night flickering.) With reduced motion all three stand still.
 
 | Light | Plan |
 |---|---|
 | **Hearth** | Unchanged in the app: at most 8 % of the tablet opening frame, redder and dimmer than the candle. Its light on the plaster falls to terracotta within 1 m (3.7 units) and to umber by 2 m, as painted. It lights bay L's right edge, the quilt, the left faces of the door frame, the undersides of beam 1 and the braces, and the floor before it |
 | **Above the hearth** | New rule for wide frames: the wall above y = 1.0 is graded down in the bake, to 70 % at y = 1.0, 40 % at y = 2.0 and the room's dark by y = 3.2. The blockout shows why: a tall evenly orange wall competes with the book |
-| **Candle** | Owns the desk, as now. In the room it is only a faint, faster answer on the left wall (at most +6 % value near z = −1) |
+| **Candle** | Owns the desk, as now. In the room it is only a faint, faster answer on the left wall (at most +6 % value near z = −1; measured 5–7 % peak to peak over 10 s in T8), never in bay L or its window |
 | **Lantern** | As now, plus a gold edge on the door's left jamb in bay R. Almost still |
 | **Window** | The only cool light. Night blue-grey, on screen no brighter than `#1e2740` except the moon and stars, at most 1.5 % of the frame in T1. A thin crescent moon low in one pane, softly out of focus, cool ivory, its brightest pixel below the lantern's glow and below the lit plaster's brightest; three to five stars, the brightest a pin of light, and at most a very slow, faint twinkle (period above 4 s, amplitude a few %); nothing else moves. A cool sill and a cool moonlit wash 0.6 units below it; one cool edge on the settle's blanket |
 | **Corners and ceiling** | Fall to `#160c07`…`#1a0e08`. Never the clear colour `#0b0604`, never pure black. The desk keeps the deepest darks in the frame |
@@ -337,7 +340,7 @@ Painted into wall panels unless marked. **(A)** needs the author's approval as a
 | Hearth, logs, kettle, bookcase, lantern, bottle, cloak, staff | bay C | Unchanged |
 | Door **(A)** | bay R, x 6.5…8.5, top at y = 2.4 | Low, round-topped, plank-built, closed, an iron ring handle. Echoes the hearth's arch. The cloak and staff now hang beside the door they belong to |
 | Satchel and a wide-brimmed hat on pegs | bay R, right of the door | The traveller's things; soft dark shapes |
-| Scroll racks | left wall, z −5.4…1.5 | Pigeonholes of rolled parchment, the scribe's wall. Dark and quiet, because the candle flame stands against this wall in T4 |
+| Box bed in an alcove | left wall, z −3.5…2.3 | A curtained bed built into the wall: a pillow, a quilt in large plain panels, a candle on a stool by its foot (dimmed, under bay L's settle); a shawl on a hook nearer the front. The author's pick at the stage 3 gate (`room-side-left-b`), replacing the scroll racks: out of focus their rows of small scrolls read as blobs. Dark and quiet, because the candle flame stands against this wall in T4 |
 | Dresser with pewter plates and mugs | right wall, z −4.4…0.5 | The burrow's pantry corner. The plates catch the fire as a row of soft discs |
 | Beams and braces | ceiling; cards | Smoke-dark oak, a warm edge underneath near the hearth |
 | Hanging bundles (card) | from beam 1, x −3.4…−1.0, down to y = 2.3 | Dried herbs, a string of onions, one small copper pan with a single glint |
@@ -406,7 +409,7 @@ LIGHT AND COLOUR: both lights are OUTSIDE the picture on the left: a fire, far a
 ```
 *(followed by the STYLE and AVOID paragraphs)*
 
-**`prototypes/prompts/room-side-left.txt`**
+**`prototypes/prompts/room-side-left.txt`** (rejected at the stage 3 gate, kept as `room-side-left-scrolls.txt`; the wall is now `room-side-left-b.txt`, the box bed)
 
 ```
 REFS: room-wall.png
