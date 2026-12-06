@@ -2939,6 +2939,7 @@ async function init() {
   room.mirror(book.root);
   for (const [name, obj] of Object.entries(props)) if (obj) scene.add(...(room.place(name, obj) ?? []));
   for (const [name, p] of Object.entries(loaded.props)) if (!(name in props)) firstPlaced[name] = p.then((obj) => placeLate(name, obj));
+  loaded.props = null; // (settled, they would keep the light props alive after their full detail takes over)
   if (HD_NOW) propsHD(0);
 
   syncTaleNav(); // the tale tabs first: pan reading measures its stops clear of them

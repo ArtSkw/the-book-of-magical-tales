@@ -3176,14 +3176,18 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
       const old = placed[name];
       old.parent.add(obj);
       old.removeFromParent();
+      // the light one's GPU copies go, and its decoded pictures with them (ImageBitmaps hold their
+      // pixels until closed; elsewhere an <img> goes with the last reference)
+      const pictures = new Set();
       old.traverse((o) => {
         if (!o.isMesh) return;
         o.geometry.dispose();
         for (const m of [o.material].flat()) {
-          for (const v of Object.values(m)) if (v?.isTexture) v.dispose();
+          for (const v of Object.values(m)) if (v?.isTexture) v.dispose(), pictures.add(v.source.data);
           m.dispose();
         }
       });
+      pictures.forEach((p) => p?.close?.());
       placed[name] = obj;
       delete ready[name];
     }
