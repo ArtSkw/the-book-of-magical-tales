@@ -42,6 +42,24 @@ for p, u in items:
     print(p + "\t" + u)
 '
 
+# the downloaded .gltf may only point at files the listing named (gltf-transform would otherwise
+# read whatever a uri points at, ../ included, and pack it into a published .glb)
+PY_URIS='
+import json, posixpath, sys
+gltf, listing = sys.argv[1], sys.argv[2]
+listed = {line.split("\t")[0] for line in open(listing) if line.strip()}
+rel = next(iter(open(listing))).split("\t")[0]
+j = json.load(open(gltf))
+for kind in ("buffers", "images"):
+    for item in j.get(kind, []):
+        uri = item.get("uri")
+        if uri is None:
+            continue
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(rel), uri))
+        if ":" in uri or path not in listed:
+            sys.exit("unexpected %s uri in %s: %r" % (kind, rel, uri))
+'
+
 # goblet: keep only brass_goblet_01 in the scene, standing at the origin (its base centre), as
 # in the light goblet.glb; gltf-transform prunes the other goblets, meshes and textures
 PY_GOBLET='
@@ -76,6 +94,7 @@ while read -r name id size <&3; do
     curl -fsSL -A "$UA" "$url" -o "$dir/$rel"
   done 4<"$WORK/api/$id.list"
 
+  python3 -I -c "$PY_URIS" "$dir/$gltf" "$WORK/api/$id.list"
   src="$dir/$gltf"
   if [ "$name" = goblet ]; then
     src="$dir/${gltf%.gltf}.brass_goblet_01.gltf"
