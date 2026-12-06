@@ -384,8 +384,8 @@ function makeCandle(env, tex) {
   core.scale.setScalar(0.16);
   core.position.set(CANDLE.x, FLAME_Y - 0.025, CANDLE.z);
   core.renderOrder = 9;
-  // warm pool of light on the desk around the candle (painted, not computed; a little under the
-  // old desk's, as the flame's own reflection now adds to it)
+  // warm pool of light on the desk around the candle (painted, not computed; kept low, as the
+  // flame's own reflection in the wax adds to it)
   const pool2 = new THREE.Mesh(
     new THREE.PlaneGeometry(1.5, 1.5),
     new THREE.MeshBasicMaterial({ map: radialTexture([[0, "rgba(255,170,90,0.22)"], [0.4, "rgba(255,140,60,0.066)"], [1, "rgba(255,120,40,0)"]]), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
@@ -762,8 +762,8 @@ function makeLetter(parchmentImg) {
       c.fillStyle = "#e9d8b0";
       c.fillRect(0, 0, w, h);
     }
-    // laid paper: its laid and chain lines barely there in the colour (they read as corrugated
-    // card); the sheen below carries them
+    // laid paper: its laid and chain lines are left out of the colour (there they read as
+    // corrugated card); the sheen below carries them
     // the crease of each fold: a hairline, lighter on its far side
     for (const y of [h / 3, (2 * h) / 3]) {
       c.fillStyle = "rgba(80,50,25,0.22)";
@@ -1205,8 +1205,8 @@ function makeDust(count = 170) {
 
 // ---------- the desk top ----------
 // European oak, a century and a half in use, waxed and darkened by smoke and hands to the warm,
-// dark red-brown of the desk before this work (docs/pilot/DESK_ART_DIRECTION.md §3, and the
-// author's change in docs/DECISIONS.md): four boards along x, wide in the middle, with tight
+// dark red-brown of the earlier desk (docs/pilot/DESK_ART_DIRECTION.md §3, and the author's
+// change in docs/DECISIONS.md): four boards along x, wide in the middle, with tight
 // hand-planed seams, pegged at both ends. All of it is the desk's own shader over the one scan
 // (textures/desk_*), so it costs no download:
 // - each board takes its own region of the scan (two of them mirrored) and its own tone, so no
@@ -1239,8 +1239,8 @@ const DESK = {
   chest: { x: 1.9, z: -1.3, rot: -0.35, hx: 0.262, hz: 0.149 }, // its footprint, for the dust in its lee
 };
 // The desk's slow noises (its drift in tone, the growth rings' wander, its age, where it is
-// rubbed) change a few times a unit, yet the shader worked them out on every pixel: five value
-// noises, twenty hashes. They are baked once instead (bakeDeskNoise) into a half-float texture of
+// rubbed) change only a few times a unit, yet would cost every pixel five value noises and twenty
+// hashes. They are baked once instead (bakeDeskNoise) into a half-float texture of
 // `h` units a texel, a band per board (each board has its own noise) with a margin round it, so
 // the filter never mixes two boards; the shader takes them in one tap, within ~0.2 % of the noise.
 const DESK_NOISE = (() => {
@@ -1453,7 +1453,6 @@ const DESK_HISTORY = /* glsl */ `
     }
   }
 `;
-// the desk's colour, roughness and normal, computed once for the lighting that follows
 // The key, the glow and the moon light the wood but leave no gloss on it (the flame's own lobe is
 // the only one, see deskMaterial): three.js's direct light without its specular term, so the GGX
 // it would throw away is never worked out. The diffuse is three.js's own, to the bit.
@@ -1464,6 +1463,7 @@ void RE_Direct_Desk(const in IncidentLight directLight, const in vec3 geometryPo
   reflectedLight.directDiffuse += irradiance * BRDF_Lambert(material.diffuseContribution) * (1.0 - F_Schlick(material.specularColor, material.specularF90, dotVH));
 }
 `;
+// the desk's colour, roughness and normal, computed once for the lighting that follows
 const DESK_MAP = /* glsl */ `
   vec2 P = vDeskW.xz;
   float topF = smoothstep(0.6, 0.9, vDeskN.y);
@@ -1591,7 +1591,7 @@ const DESK_MAP = /* glsl */ `
       dTilt += pd / max(pr, 1e-4) * smoothstep(0.018, 0.0222, pr) * inside * 0.5; // the proud rim
     }
   }
-  // the desk's history (§3): few marks, each with a cause, each where its cause was (see below)
+  // the desk's history (§3): few marks, each with a cause, each where its cause was (DESK_HISTORY)
   ${DESK_HISTORY}
   dCol = mix(dCol, vec3(0.011, 0.0055, 0.0025), dSeam * 0.92); // #1c0f08, never black
   // how much of the flame the wax gives back here: the grain cuts it into threads, pores and
@@ -1604,8 +1604,8 @@ const DESK_MAP = /* glsl */ `
   diffuseColor.rgb = dCol;
 `;
 // The micro-grain, baked once from the scan as soon as the scan is in (main.js, while the rest
-// still loads): its detail over its own blur (r: the ratio / 2), as the shader once took it from
-// two reads of the 2048 px scan, and its normal's tilt (g, b), 512 px a side, so the desk reads it
+// still loads): its detail over its own blur (r: the ratio / 2), as two reads of the 2048 px scan
+// would give it, and its normal's tilt (g, b), 512 px a side, so the desk reads it
 // in one tap of a small texture (about 15 ms, once). Its pixels stay in memory (a DataTexture), so
 // a lost GL context gets it back.
 export function bakeMicroGrain(wood) {
@@ -2116,10 +2116,10 @@ const WALL = { x0: -2.6, x1: 5.8, h: 3.85, floor: 0.182, lift: 0.68 };
 const HEARTH = { u: 0.31, v: 0.297 }; // the fire's bright centre in the painting (bake_room.py: from its left, from its bottom)
 // The hearth and the lantern in the painting's texels (x from the left, y up from its bottom), as
 // bake_room.py prints them: the fire's bright heart, the hanging kettle (centre and radii, as
-// bake_room_fire.py keeps it still), the lantern's flame and its size against the first
-// painting's lantern; `k`, this painting's texels a unit over the first painting's (12.6 units
-// wide): the flames' licks, the embers' grain, the sparks and the light's reach round the fire
-// keep their size in the room.
+// bake_room_fire.py keeps it still), the lantern's flame and its size against the earlier
+// whole-wall painting's lantern; `k`, this painting's texels a unit over that painting's (12.6
+// units wide, the texels the hearth's shader is measured in): the flames' licks, the embers'
+// grain, the sparks and the light's reach round the fire keep their size in the room.
 const HEARTH_TX = { fire: [476, 209], kettle: [476, 334, 78, 64], lantern: [950, 564, 2.2], k: 1.5 };
 const glf = (n) => Number(n).toFixed(2);
 const ROOM = { dim: 0.6 }; // how much of its own light the painted room keeps
@@ -2237,7 +2237,7 @@ vec3 hHeat(float k) {
   return k * (1.0 + vec3(0.0, 0.3, 0.8) * (k - 1.0));
 }
 #ifdef HEARTH_LICK
-// where in the painting a flame's texel is taken from, in the first painting's texels (xy; s too):
+// where in the painting a flame's texel is taken from, in the earlier painting's texels (xy; s too):
 // broad tongues and finer licks rising through the fire at their own pace, mostly from below (the
 // flame reaching up); z: how far a tongue reaches here, which also brightens it
 vec3 hLick(vec2 s, float t) {
@@ -2246,7 +2246,7 @@ vec3 hLick(vec2 s, float t) {
   float c = hNoise(vec2(s.x / 18.0 + 41.0, s.y / 15.0 - t * 2.7));
   return vec3((a - 0.5) * 5.0 + (b - 0.5) * 1.6, -(c - 0.4) * 6.5, c);
 }
-// the sparks, soft as the painting is (sigma ~1.7 of the first painting's texels)
+// the sparks, soft as the painting is (sigma ~1.7 of the earlier painting's texels)
 vec3 hSparks(vec2 s) {
   float acc = 0.0;
   for (int i = 0; i < 3; i++) {
@@ -2371,7 +2371,7 @@ function hearthFlicker(t, motion) {
 // The sparks (the wall's shader draws them, uSparks): three slots of uneven length, a spark in most
 // (some stay dark: no rhythm to count), each rising from a side of the fire and out round the
 // kettle as it fades; one passing behind the kettle is hidden by it. In the painting's texels, y up
-// (paths drawn in the first painting's, scaled by HEARTH_TX.k).
+// (paths drawn in the earlier painting's, scaled by HEARTH_TX.k).
 const smooth01 = (a, b, x) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return k * k * (3 - 2 * k);
@@ -2958,10 +2958,11 @@ function mirrorRoom(root, env) {
 }
 
 // ---------- assembly ----------
-// `props`: loadProps(...) started by the caller. Those already in are placed now; place(name, obj)
-// sets one that comes later (the caller compiles its materials first, so it never stalls a frame).
+// Built before the props are in (loadProps, started by the caller): place(name, obj) sets each on
+// the desk as it comes (the caller compiles its materials first, so it never stalls a frame).
 // `shadowSize`: the candle's shadow map (smaller on a weak GPU, main.js). `weak`: a weak device
-// (main.js): the hearth only breathes, nothing in it moves (see "the living hearth").
+// (main.js): the hearth only breathes, nothing in it moves (see "the living hearth"), the desk has
+// no micro-grain or flecks, the shadows' tails take fewer steps.
 export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 2048, weak = false }) {
   const { plain: env, pages: propEnv } = makeEnvironment(renderer);
   scene.environment = env;
@@ -3115,11 +3116,11 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   const room = { env, propEnv, desk, key, glow, fill, moon, candle, dust, chamber, flamePos: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z) };
   // what joins the scene after the room (the book): its metal takes the room's reflections too
   room.mirror = (root) => mirrorRoom(root, room.env);
-  // the flame in the wax (see "the desk top"): it breathes with the candle (f: its flicker, light:
-  // the intro's share of it) and sways with the flame's tip, as the flame's own shader sways it
   // the desk's finest detail, its scratches and micro-grain (0 off .. 1 as approved): what goes first
   // on a device that can't keep up (main.js adaptResolution); off, the shader skips its work
   room.deskDetail = (k) => (deskTop.uniforms.uDetail.value = k);
+  // the flame in the wax (see "the desk top"): it breathes with the candle (f: its flicker, light:
+  // the intro's share of it) and sways with the flame's tip, as the flame's own shader sways it
   room.candleLight = (f, light, t) => {
     deskTop.uniforms.uFlameI.value = DESK.gleam * f * light;
     const y = 0.8;
