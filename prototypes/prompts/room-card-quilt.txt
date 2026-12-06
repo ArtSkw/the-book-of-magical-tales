@@ -1,0 +1,12 @@
+REFS: room-wall.png, room-bay-left.png
+SIZE: 1024x1536, portrait. TRANSPARENT background (keep the alpha channel); nothing but the object.
+
+USE: one object standing on the floor in the room of the attached pictures (two stretches of the same wall, already painted and approved), seen straight on, later put out of focus and placed near the hearth. Paint it IN FOCUS, as a clean shape on full transparency. No floor, no wall, no cast shadow.
+
+CONTENT: a simple wooden blanket rail (two turned uprights on small feet joined by two rails), about 85 cm tall, with a thick patchwork quilt folded over the top rail and hanging down both sides almost to the floor. The quilt is hand-sewn in large plain squares of dusty red, ochre, sage and cream wool; no pictures or letters on it. It fills the picture from 6% to 94% of the height.
+
+LIGHT AND COLOUR: lit by a low fire from the RIGHT: the quilt's right edge and its folds facing right glow warm orange, the rest falls to deep warm shadow on the left. Muted colours, nothing saturated.
+
+STYLE: a painterly matte painting for a cosy fantasy film interior, in warm oil or gouache: broad confident brushwork, simple readable shapes, a clear plan of light and dark, no ink outlines, no texture noise. Never photographic, never 3D-rendered, never cartoon. Match the attached references exactly in brushwork, palette, plaster, oak and the scale of things: this picture is another part of the same room.
+
+AVOID: people, animals, faces; any text, letters, numbers or runes (spines, maps and scrolls stay plain); weapons, antlers, skulls; anything copied from a film set; modern objects; strong perspective; a ceiling; lens flare, light rays, floating sparks, smoke; soft focus or blur; busy detail; pure black; white.
