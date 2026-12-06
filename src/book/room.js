@@ -3174,6 +3174,14 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
       const { obj, sphere } = ready[name];
       if (!anyway && frustum.intersectsSphere(sphere)) continue;
       const old = placed[name];
+      // (a lost GL context given back since it was posed renewed the environment, and
+      // renewEnvironment reaches only the scene)
+      obj.traverse((o) => {
+        if (o.material?.envMap && o.material.envMap !== room.propEnv) {
+          o.material.envMap = room.propEnv;
+          o.material.needsUpdate = true;
+        }
+      });
       old.parent.add(obj);
       old.removeFromParent();
       // the light one's GPU copies go, and its decoded pictures with them (ImageBitmaps hold their
