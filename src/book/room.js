@@ -1280,15 +1280,19 @@ float dLine(float d, float w, float fw) {
   return clamp((min(d + 0.5 * fw, w) - max(d - 0.5 * fw, -w)) / fw, 0.0, 1.0);
 }
 // a fine scratch in some of the cells of size cell: a short straight cut, mostly along the
-// grain, a few across, each kept inside its cell (px: a pixel, in desk units)
+// grain, a few across, each kept inside its cell (px: a pixel, in desk units). Its way is worked
+// out only near it: it never reaches further from its middle than its length, and its width
+// and the pixel's half.
 float dScratch(vec2 p, float cell, float seed, float px) {
   vec2 c = floor(p / cell);
   float h = dHash(c + seed);
   if (h < 0.4) return 0.0;
-  float a = (dHash(c + seed + 1.7) - 0.5) * 0.9 + step(0.88, h) * 1.4;
-  vec2 dir = vec2(cos(a), sin(a));
   vec2 q = p - (c + 0.5 + (vec2(dHash(c + seed + 2.9), dHash(c + seed + 4.1)) - 0.5) * 0.3) * cell;
   float len = cell * (0.12 + 0.2 * dHash(c + seed + 5.3));
+  float reach = 0.0003 + 0.5 * px;
+  if (dot(q, q) >= len * len + reach * reach) return 0.0;
+  float a = (dHash(c + seed + 1.7) - 0.5) * 0.9 + step(0.88, h) * 1.4;
+  vec2 dir = vec2(cos(a), sin(a));
   float m = dLine(abs(dot(q, vec2(-dir.y, dir.x))), 0.0003, px);
   return m * (1.0 - smoothstep(len * 0.6, len, abs(dot(q, dir)))) * (0.5 + 0.5 * h);
 }
@@ -1525,7 +1529,11 @@ const DESK_MAP = /* glsl */ `
   dRough = mix(dRough, 0.62, dRub * 0.6);
   // - the polish worn through to paler wood on the front edge and here and there on the seams'
   //   arrises
-  float dJn = min(min(abs(P.y - DESK_J[0]), abs(P.y - DESK_J[1])), abs(P.y - DESK_J[2]));
+  // (the nearest seam: they lie over half a unit apart, so only one is ever near)
+  float dJz = P.y - DESK_J[0];
+  dJz = abs(P.y - DESK_J[1]) < abs(dJz) ? P.y - DESK_J[1] : dJz;
+  dJz = abs(P.y - DESK_J[2]) < abs(dJz) ? P.y - DESK_J[2] : dJz;
+  float dJn = abs(dJz);
   float dWorn = max(smoothstep(1.47, 1.53, P.y) * (0.4 + 0.6 * dRubN), (1.0 - smoothstep(0.002, 0.009, dJn)) * smoothstep(0.45, 0.75, dRubN) * topF);
   dCol = mix(dCol, mix(dCol, vec3(dLum(dCol)), 0.2) * 1.3, dWorn * 0.7);
   // - fine scratches in the wax, paler where they cut it: three sizes (only where a pixel is small
@@ -1560,14 +1568,9 @@ const DESK_MAP = /* glsl */ `
   // side that turns towards the seam (the one facing the candle catches a hair of its light)
   float dSeamW = mix(0.0012, 0.0025, smoothstep(1.6, 2.3, abs(P.x)));
   float dFz = max(fwidth(P.y), 1e-5);
-  float dSeam = 0.0;
-  for (int j = 0; j < 3; j++) {
-    float dz = P.y - DESK_J[j];
-    dSeam = max(dSeam, dLine(abs(dz), dSeamW, dFz));
-    float arris = 1.0 - smoothstep(0.0, 0.007, abs(dz));
-    dTilt.y -= sign(dz) * arris * arris * 0.6 * (1.0 - smoothstep(0.002, 0.004, dFz));
-  }
-  dSeam *= topF;
+  float dSeam = dLine(dJn, dSeamW, dFz) * topF;
+  float dArris = 1.0 - smoothstep(0.0, 0.007, dJn);
+  dTilt.y -= sign(dJz) * dArris * dArris * 0.6 * (1.0 - smoothstep(0.002, 0.004, dFz));
   // the pegs: oak dowels through both ends of every board, darker end grain, standing a fraction proud
   {
     float b0 = BOARD_Z0[bi];
