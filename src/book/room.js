@@ -4,6 +4,7 @@
 // (painted wall with a living hearth, floor, the hearth's glow) and dust in the candle light.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { makeChamberRoom, FLOOR_DARK } from "./chamberRoom.js";
 
 export const CANDLE = new THREE.Vector3(-1.19, 0, -0.9); // base of the candlestick: off the book's top-left corner
 const DISH = 0.155; // drip-dish radius
@@ -2129,7 +2130,8 @@ const glf = (n) => Number(n).toFixed(2);
 const ROOM = { dim: 0.6 }; // how much of its own light the painted room keeps
 // Drawn at w x h and kept at `soft` of that (antialiased and a little soft); seen magnified, the
 // smooth sampling below (smoothSampled) blurs it on like a lens out of focus.
-function softTex(w, h, soft, draw) {
+// (`after`: a last touch on the kept pixels)
+function softTex(w, h, soft, draw, after) {
   const big = document.createElement("canvas");
   big.width = w;
   big.height = h;
@@ -2138,7 +2140,28 @@ function softTex(w, h, soft, draw) {
     g.imageSmoothingQuality = "high";
     g.drawImage(big, 0, 0, sw, sh);
     big.width = big.height = 0;
+    after?.(g, sw, sh);
   });
+}
+// The darkest values lifted softly towards `floor` (linear, as a painting's texel holds it), a
+// smooth max per channel that leaves everything well above it as drawn (the painting's firelit
+// air does the same, bake_room.py)
+function liftDarks(floor) {
+  const lut = floor.map((c) => {
+    const a = (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055) * 255;
+    const k = 0.25 * a;
+    return Uint8ClampedArray.from({ length: 256 }, (_, v) => Math.round(a + k * Math.log1p(Math.exp((v - a) / k))));
+  });
+  return (g, w, h) => {
+    const img = g.getImageData(0, 0, w, h);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = lut[0][d[i]];
+      d[i + 1] = lut[1][d[i + 1]];
+      d[i + 2] = lut[2][d[i + 2]];
+    }
+    g.putImageData(img, 0, 0);
+  };
 }
 
 // The painted room is seen far larger than its texels in some framings (a phone held upright
@@ -2410,7 +2433,8 @@ function softGlow(size = 128) {
 // worn oak boards running along the wall, a hearth rug between the desk and the fire, the
 // hearth's light falling off from the foot of the wall (as warm and bright there as the
 // painting's own boards, so that floor and wall meet without a seam), only the room's dim
-// bounce under and in front of the desk, and darkness at the edges. Drawn at ~114 px a unit and
+// bounce under and in front of the desk, and darkness at the edges, lifted to the room's dark floor
+// (chamberRoom.js FLOOR_DARK), as the floor round it is: never black. Drawn at ~114 px a unit and
 // kept at a quarter of that, then sampled smooth (smoothSampled): as soft and out of focus as the
 // painted wall beside it, never the grid of its texels, even where a phone held upright sees it
 // many times magnified.
@@ -2560,7 +2584,7 @@ function floorTexture(x0, x1, z0, z1) {
     g.drawImage(L, 0, 0);
     g.globalCompositeOperation = "source-over";
     L.width = L.height = 0;
-  });
+  }, liftDarks(FLOOR_DARK));
 }
 
 // The far wall in plain shapes, laid out as the painting is (prompts/room-wall.txt, the lower
@@ -2646,7 +2670,7 @@ function wallSketch() {
   });
 }
 
-function makeChamber(tex, weak) {
+function makeChamber(tex, weak, renderer) {
   const group = new THREE.Group();
   const basic = (map) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(ROOM.dim, ROOM.dim, ROOM.dim), fog: false });
   const flat = (map) => smoothSampled(basic(map));
@@ -2706,7 +2730,24 @@ function makeChamber(tex, weak) {
   );
   foot.position.set((WALL.x0 + WALL.x1) / 2, FLOOR + footH / 2 - 0.02, WALL_Z + 0.015);
   group.add(floor, wall, foot, fireGlow, firePool, fireStreak);
-  const mats = [floor.material, wall.material];
+  // the room all round the desk: the hearth's bay is one of its walls (chamberRoom.js)
+  const wy0 = FLOOR + WALL.lift - WALL.floor * WALL.h; // the painting's bottom edge
+  const [lx, ly] = HEARTH_TX.lantern;
+  const around = makeChamberRoom({
+    at: {
+      floor: FLOOR,
+      wallZ: WALL_Z,
+      wall: { x0: WALL.x0, x1: WALL.x1, y0: wy0, y1: wy0 + WALL.h, y2: wy0 + (WALL.h * 1024) / 704 }, // (its upper part: the painting's own 1024 rows, bake_room.py)
+      fire: new THREE.Vector3(hx, fireGlow.position.y, WALL_Z),
+      lantern: new THREE.Vector3(WALL.x0 + (lx / 1536) * (WALL.x1 - WALL.x0), wy0 + (ly / 704) * WALL.h, WALL_Z),
+      flame: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z),
+    },
+    smooth: BSPLINE,
+    weak: weak || !tex.chamberWall,
+    renderer,
+  });
+  group.add(around.group);
+  const mats = [floor.material, wall.material, ...around.mats];
   const base = { glow: fireGlow.material.opacity, pool: firePool.material.opacity, streak: fireStreak.material.opacity };
   // t: seconds (frozen for review: still=1&t=); light: the room's share of the candle coming up
   // (the intro), 0..1; motion: false with reduced motion
@@ -2717,6 +2758,8 @@ function makeChamber(tex, weak) {
     fireGlow.material.opacity = base.glow * f * light;
     firePool.material.opacity = base.pool * f * light;
     fireStreak.material.opacity = base.streak * f * light;
+    // the flames on the room's walls: still with reduced motion
+    around.update(motion ? f : 1, motion ? lanternBreath(t, true) : 1);
     if (hearth) {
       fire.updated = true;
       hearth.uTime.value = t;
@@ -2730,7 +2773,9 @@ function makeChamber(tex, weak) {
       hearth.uFireOn.value = fire.at === null ? 0 : fire.early ? 1 : Math.min(1, (performance.now() - fire.at) / 1200);
     }
   }
-  return { group, update, painted: Boolean(tex.chamberWall) };
+  // paint(base): the room's paintings, once the book lies open (never on a weak device or with
+  // Save-Data: main.js); candle(c): the candle's flicker, for its faint answer on the left wall
+  return { group, update, painted: Boolean(tex.chamberWall), paint: around.paint, candle: around.candle };
 }
 
 // ---------- the props with real geometry (CC0 models, public/assets/book3d/models) ----------
@@ -2982,7 +3027,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   scene.add(makeDeskBase(wood, env, tex, DESK_TOP));
 
   // the room behind the desk (see "the chamber")
-  const chamber = makeChamber(tex, weak);
+  const chamber = makeChamber(tex, weak, renderer);
   scene.add(chamber.group);
 
   // lights: candle key (shadows), candle glow (falloff), warm fill, a breath of moonlight
@@ -3125,6 +3170,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
     const sway = (Math.sin(t * 7.3 + y * 3) * 0.03 + Math.sin(t * 2.3) * 0.02 + Math.sin(t * 13.1 + 1.7) * 0.007) * y * y;
     deskTop.uniforms.uFlame.value.set(CANDLE.x + sway * 0.085, FLAME_Y, CANDLE.z);
     deskShadows.breathe(f);
+    chamber.candle(f);
   };
   // the book's front board (book.cover, -PI closed .. 0 open): the crease under its half of the
   // book shows as the board comes down onto the desk
