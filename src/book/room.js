@@ -2432,10 +2432,10 @@ function softGlow(size = 128) {
 
 // The floor from above, painted as albedo times light (multiplied, so the boards keep their
 // grain and seams where the fire lights them, as the painted boards at the foot of the wall do):
-// worn oak boards running along the wall, a hearth rug between the desk and the fire, the
-// hearth's light falling off from the foot of the wall (as warm and bright there as the
-// painting's own boards, so that floor and wall meet without a seam), only the room's dim
-// bounce under and in front of the desk, and darkness at the edges, lifted to the room's dark floor
+// worn oak boards running along the wall, an old indigo rug under the desk, a hearth rug between
+// it and the fire, the hearth's light falling off from the foot of the wall (as warm and bright
+// there as the painting's own boards, so that floor and wall meet without a seam), only the room's
+// dim bounce under and in front of the desk, and darkness at the edges, lifted to the room's dark floor
 // (FLOOR_DARK), as the floor round it is: never black. Drawn at ~114 px a unit and
 // kept at a quarter of that, then sampled smooth (smoothSampled): as soft and out of focus as the
 // painted wall beside it, never the grid of its texels, even where a phone held upright sees it
@@ -2481,13 +2481,7 @@ function floorTexture(x0, x1, z0, z1) {
       g.fillRect(0, y + 1.5, h, 2);
     }
     g.restore();
-    // ---- the hearth rug: a madder border with an ochre guard line and a running lozenge, a
-    // terracotta field with a stepped medallion, fringed short ends, worn paler here and there
-    const R = { x: 0.7, z: -3.65, a: 1.9, b: 0.85 };
-    const box = (inset, c) => {
-      g.fillStyle = c;
-      g.fillRect(px(R.x - R.a + inset), pz(R.z - R.b + inset), (2 * (R.a - inset)) * k, (2 * (R.b - inset)) * k);
-    };
+    // a lozenge on the floor: its centre, its half widths along x and z
     const lozenge = (x, z, a, b, c) => {
       g.fillStyle = c;
       g.beginPath();
@@ -2497,6 +2491,54 @@ function floorTexture(x0, x1, z0, z1) {
       g.lineTo(px(x), pz(z + b));
       g.closePath();
       g.fill();
+    };
+    // ---- the rug under the desk (CHAMBER_DIRECTION.md §3.6): old wool, dark indigo-brown, much
+    // quieter than the runner; a few large shapes only: its field dyed in broad uneven bands (one
+    // dye lot running into the next), a faded border with one guard line, the ghost of a lozenge in
+    // the middle, worn paler where feet go, fringed short ends. Under the hearth rug where they meet.
+    const rr = rng(91); // its own: the hearth rug and the boards keep theirs
+    const U = { x0: -3.4, x1: 3.4, z0: -2.9, z1: 3.3 };
+    const rect = (x0, z0, x1, z1, c) => {
+      g.fillStyle = c;
+      g.fillRect(px(x0), pz(z0), (x1 - x0) * k, (z1 - z0) * k);
+    };
+    g.strokeStyle = "rgba(150,128,100,0.5)";
+    g.lineWidth = 2;
+    for (const x of [U.x0, U.x1]) {
+      const s = x < 0 ? -1 : 1;
+      for (let z = U.z0 + 0.05; z < U.z1 - 0.03; z += 0.04) {
+        g.beginPath();
+        g.moveTo(px(x), pz(z));
+        g.lineTo(px(x + s * (0.06 + rr() * 0.04)), pz(z + (rr() - 0.5) * 0.03));
+        g.stroke();
+      }
+    }
+    rect(U.x0, U.z0, U.x1, U.z1, "#3e3236"); // the border, its madder long since faded
+    const B = 0.42; // the border's width
+    rect(U.x0 + B - 0.07, U.z0 + B - 0.07, U.x1 - B + 0.07, U.z1 - B + 0.07, "#5a4a3c"); // the guard line
+    rect(U.x0 + B, U.z0 + B, U.x1 - B, U.z1 - B, "#2c2732"); // the field
+    // the field's dye lots: broad bands across it, a little lighter or browner
+    for (let z = U.z0 + B, i = 0; z < U.z1 - B; i++) {
+      const d = 0.5 + rr() * 0.9;
+      const c = i % 2 ? `rgba(70,58,62,${0.25 + rr() * 0.2})` : `rgba(38,34,48,${0.2 + rr() * 0.2})`;
+      rect(U.x0 + B, z, U.x1 - B, Math.min(z + d, U.z1 - B), c);
+      z += d;
+    }
+    lozenge(0, (U.z0 + U.z1) / 2, 1.7, 1.5, "rgba(84,64,56,0.35)"); // the medallion, all but gone
+    lozenge(0, (U.z0 + U.z1) / 2, 0.9, 0.8, "rgba(40,34,46,0.45)");
+    // worn paler: in front of the desk where the reader's feet go, and at its ends
+    for (const [x, z, a, b] of [[0, 2.5, 1.6, 0.6], [-2.6, 0.2, 0.5, 1.2], [2.6, 0.4, 0.5, 1.1]]) {
+      g.fillStyle = "rgba(150,130,120,0.09)";
+      g.beginPath();
+      g.ellipse(px(x), pz(z), a * k, b * k, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    // ---- the hearth rug: a madder border with an ochre guard line and a running lozenge, a
+    // terracotta field with a stepped medallion, fringed short ends, worn paler here and there
+    const R = { x: 0.7, z: -3.65, a: 1.9, b: 0.85 };
+    const box = (inset, c) => {
+      g.fillStyle = c;
+      g.fillRect(px(R.x - R.a + inset), pz(R.z - R.b + inset), (2 * (R.a - inset)) * k, (2 * (R.b - inset)) * k);
     };
     g.strokeStyle = "rgba(200,166,118,0.6)";
     g.lineWidth = 2.5;
