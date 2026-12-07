@@ -4,6 +4,17 @@ Directions the author approved or rejected, with the reason, so no session
 re-opens them. Newest first. The rules that follow from them live in the
 bibles and the prompt builders; this log keeps the why.
 
+- **2026-12-07: the candle's light on the pages changes their brightness only.** The author
+  asked for the light on the book to follow the light sources round it (the candle by the left
+  page's head) without hurting readability or the tones and colours of the illustrations, which
+  read clearly today. The falloff (book.js `PAGE_FALLS`) follows the candle alone: the hearth and
+  the lantern stand metres behind the desk and light both pages alike. It scales the colour after
+  the tone curve, so hue and saturation hold. Rejected: a warm cast by the candle, and the same
+  falloff before the tone curve; both shifted the gilt initial's colours by the candle (ΔE00 1.4
+  to 2.2 at equal brightness). The gate: the farthest print, the right page's foot, never drops
+  below the weakest text in production today. Three strengths (a, b, c) await the author's pick;
+  b is the default meanwhile.
+
 - **2026-12-06: a room all round the desk (the painted room).** The chamber was one painted,
   blurred plane; a wider or moving camera (a trailer, a portfolio cover) saw black left of the hearth
   and above it. The author approved direction B of `docs/pilot/CHAMBER_DIRECTION.md`: a real box of
