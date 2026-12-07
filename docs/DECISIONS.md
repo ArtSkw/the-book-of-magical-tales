@@ -12,8 +12,9 @@ bibles and the prompt builders; this log keeps the why.
   the tone curve, so hue and saturation hold. Rejected: a warm cast by the candle, and the same
   falloff before the tone curve; both shifted the gilt initial's colours by the candle (ΔE00 1.4
   to 2.2 at equal brightness). The gate: the farthest print, the right page's foot, never drops
-  below the weakest text in production today. Three strengths (a, b, c) await the author's pick;
-  b is the default meanwhile.
+  below the weakest text in production today. Of three strengths (a 0.07, b 0.12,
+  c 0.19) the author picked c, the most atmospheric, on 2026-12-07; it passes the text-contrast
+  and colour gates like the other two.
 
 - **2026-12-06: a room all round the desk (the painted room).** The chamber was one painted,
   blurred plane; a wider or moving camera (a trailer, a portfolio cover) saw black left of the hearth
