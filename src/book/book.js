@@ -258,33 +258,29 @@ const PAGE_BALANCE = (() => {
 
 // The candle's falloff across the paper. The key light is directional and lights the spread
 // evenly, and the eye-adapted paper (PAGE_ADAPT) under the tone curve flattens what the glow's own
-// falloff leaves, so the book read as evenly lit though the candle stands by its left page. Here
-// the paper and its print (not the desk, the boards or the gilt) take a little light from the side
-// away from the candle and give it to the side by it: an inverse square from the candle's glow
+// falloff leaves, so the book read as evenly lit though the candle stands off its left page's head.
+// Here the paper and its print (not the desk, the boards or the gilt) take a little light from the
+// side away from the candle and give it to the side by it: an inverse square from the candle's glow
 // (room.js `glow`, passed in by aimPageFall), softened by a source as wide as the candle's pool
-// (FALL_R), so it runs smooth and slow from the left page's head corner to the right page's tail,
+// (FALL_R), so it runs smooth and slow from the left page's head corner to the right page's foot,
 // with no hot spot and no edge, and one page alone still reads lit from the candle's side. The
-// spread's middle keeps today's light. A strength is the difference it makes, before the tone
-// curve, between the middles of the two pages' outer edges (the left one by the candle); the side
-// by the candle also keeps a little more of the candle's warmth (FALL_WARM). The farthest print,
-// the right page's foot, loses about 0.7 of a strength: its text contrast is the gate.
-export const PAGE_FALLS = { 0: 0, a: 0.135, b: 0.225, c: 0.36 };
+// spread's middle keeps today's light. The falloff scales the colour after the tone curve, so it
+// changes only how bright the paper and the pictures are, never their hue or saturation (the same
+// light before the curve would deepen the far side's colours and pale the near side's), and by the
+// candle it stops where a channel would reach white (nothing clips). A strength is the difference
+// in luminance it makes between the middles of the two pages' outer edges; the farthest print, the
+// right page's foot, loses about 0.7 of a strength: its text contrast is the gate.
+export const PAGE_FALLS = { 0: 0, a: 0.07, b: 0.12, c: 0.19 };
 const FALL_R = 1.6; // the soft source's radius (world units: a page is 1 wide)
-const FALL_WARM = 0.7; // how much of the candle's cast comes back by the candle, per unit of light
 const FALL = {
   uFallSrc: { value: new THREE.Vector4(0, 1, 0, FALL_R * FALL_R) }, // xyz: the glow, w: R²
-  uFallK: { value: new THREE.Vector4() }, // x: strength, y: g at the spread's middle, z: 1 / (g by the candle - g far), w: warmth
+  uFallK: { value: new THREE.Vector2() }, // x: light per unit of g, y: g at the spread's middle
 };
-// The cast that comes back by the candle: PAGE_LIGHT at unit luminance (raised to the warmth).
-const FALL_CAST = (() => {
-  const l = 0.2126 * PAGE_LIGHT[0] + 0.7152 * PAGE_LIGHT[1] + 0.0722 * PAGE_LIGHT[2];
-  return PAGE_LIGHT.map((c) => (c / l).toFixed(4)).join(", ");
-})();
 export function aimPageFall(source, strength) {
   const y = BT + HT; // the paper's height at the spine; the droop to the fore-edge is small
   const g = (x, z) => 1 / (1 + new THREE.Vector3(x, y, z).distanceToSquared(source) / (FALL_R * FALL_R));
   FALL.uFallSrc.value.set(source.x, source.y, source.z, FALL_R * FALL_R);
-  FALL.uFallK.value.set(strength, g(0, 0), 1 / (g(-W, 0) - g(W, 0)), strength * FALL_WARM);
+  FALL.uFallK.value.set(strength / (g(-W, 0) - g(W, 0)), g(0, 0));
 }
 
 // Paper material: aged edges, a soft gutter shadow and the fibre relief of the sheet,
@@ -303,7 +299,7 @@ export function pageMaterial(spineU, { transparent = false, fibre = null } = {})
       .replace("#include <common>", "#include <common>\nvarying vec3 vPageW;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvPageW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uSpineU;\nuniform float uGutter;\nuniform vec4 uFallSrc;\nuniform vec4 uFallK;\nvarying vec3 vPageW;")
+      .replace("#include <common>", "#include <common>\nuniform float uSpineU;\nuniform float uGutter;\nuniform vec4 uFallSrc;\nuniform vec2 uFallK;\nvarying vec3 vPageW;")
       .replace(
         "#include <map_fragment>",
         `#include <map_fragment>
@@ -320,11 +316,15 @@ export function pageMaterial(spineU, { transparent = false, fibre = null } = {})
         float gut = uGutter * (0.5 * exp(-dS / 0.022) + 0.16 * exp(-dS / 0.09));
         outgoingLight *= mix(vec3(1.0), vec3(0.42, 0.3, 0.2), gut);
         outgoingLight *= vec3(${PAGE_BALANCE}); // the eye adapted to the candle (see PAGE_ADAPT)
-        // the candle's falloff (see PAGE_FALLS): 0 at the spread's middle, 1 apart from edge to edge
-        vec3 dF = vPageW - uFallSrc.xyz;
-        float fall = (1.0 / (1.0 + dot(dF, dF) / uFallSrc.w) - uFallK.y) * uFallK.z;
-        outgoingLight *= (1.0 + uFallK.x * fall) * pow(vec3(${FALL_CAST}), vec3(uFallK.w * max(fall, 0.0)));
         #include <opaque_fragment>`
+      )
+      .replace(
+        "#include <tonemapping_fragment>",
+        `#include <tonemapping_fragment>
+        // the candle's falloff (see PAGE_FALLS), after the tone curve: brightness only
+        vec3 dF = vPageW - uFallSrc.xyz;
+        float fall = 1.0 + uFallK.x * (1.0 / (1.0 + dot(dF, dF) / uFallSrc.w) - uFallK.y);
+        gl_FragColor.rgb *= min(fall, 1.0 / max(max(gl_FragColor.r, gl_FragColor.g), max(gl_FragColor.b, 1e-3)));`
       );
   };
   m.customProgramCacheKey = () => (fibre ? "book-page-f" : "book-page");
