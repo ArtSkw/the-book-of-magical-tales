@@ -18,7 +18,7 @@
 // (PANELS, grid), so the room is whole from its first frame at no cost in bytes, and stays so on a
 // weak device and with Save-Data, which never fetch it. Its code comes after the book is ready,
 // so the room fades in from the clear colour when it arrives (arrive), its two programs built
-// before its first frame.
+// before its first frame; where the desk fills the frame (the reading pose) it is not drawn (cull).
 // The beams' faces, the wall plate along the top of the back wall and the two curved braces that
 // arch over the hearth's bay are cards: soft-edged oak drawn here, shown only while the camera is
 // below ROOF_BELOW.
@@ -74,6 +74,7 @@ const WARM = [1, 0.1, 0]; // the hearth's light on plaster, as the painting has 
 // the clear colour round the painting before the room comes (room.js, #0b0604), as a colour that
 // reads #0b0604 after the renderer's ACES: where the room fades in from
 const CLEAR = [0.01184, 0.00766, 0.00577];
+const CORNERS = [-1, -1, 1, -1, 1, 1, -1, 1]; // the frame's corners, x y in turn (cull)
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth01 = (a, b, x) => {
@@ -87,7 +88,8 @@ const grade = (y) => (y <= 0.4 ? 1 : y < 1 ? 1 - (0.3 * (y - 0.4)) / 0.6 : y < 2
 
 // `at`: where things are in the room (room.js): floor, wallZ, wall (the hearth bay: x0, x1, its
 // bottom y0, top y1, the whole painting's top y2), fire, lantern and flame (Vector3s), floorDark
-// (the drawn floor's darkest, linear: the apron round it).
+// (the drawn floor's darkest, linear: the apron round it), desk (its top at y = 0: half width x,
+// back and front edges z0, z1; flat to 0.025 of them, where its edges round off).
 // `smooth`: the GLSL of textureSmoothGrad (room.js BSPLINE). `weak`: no atlas, ever.
 export function makeChamberRoom({ at, smooth, weak, renderer }) {
   const { wall, fire, lantern, flame } = at;
@@ -345,11 +347,33 @@ varying float vLive;`;
     if (rise.at !== null && rise.at !== Infinity) uniforms.uIn.value = step(rise, 600);
     if (fade.at !== null && fade.at !== Infinity) uniforms.uOn.value = step(fade, 1200);
   }
+  // The room is not drawn while the desk fills the frame: the rays through the frame's four corners
+  // all land on the desk top's flat (IN inside its edges). The flat is convex, so every ray of the
+  // frame lands on it, and nothing of the room stands between it and a camera above it: no pixel
+  // of the room can show (the reading poses; the shell's bounds hold every camera, so the frustum
+  // never leaves it out). Measured: in every reading pose the room drew no pixel.
+  const eye = new THREE.Vector3();
+  const ray = new THREE.Vector3();
+  const IN = 0.03;
+  function cull(camera) {
+    camera.updateMatrixWorld();
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    let covered = eye.y > 0;
+    for (let i = 0; covered && i < 8; i += 2) {
+      ray.set(CORNERS[i], CORNERS[i + 1], 0.5).unproject(camera).sub(eye);
+      const t = ray.y < 0 ? -eye.y / ray.y : -1;
+      const px = eye.x + ray.x * t;
+      const pz = eye.z + ray.z * t;
+      covered = t > 0 && Math.abs(px) < at.desk.x - IN && pz > at.desk.z0 + IN && pz < at.desk.z1 - IN;
+    }
+    group.visible = !covered;
+  }
   return {
     group,
     mats: [mat, cardMat],
     update,
     paint,
+    cull,
     arrive: () => (rise.at = performance.now()),
     candle: (c) => (uniforms.uCandle.value = c),
   };

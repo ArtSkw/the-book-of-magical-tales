@@ -2838,6 +2838,7 @@ function frame() {
   }
 
   room.swapHD(camera, HD_NOW);
+  room.chamber.cull(camera); // the room round the desk left out where the desk fills the frame
   renderer.render(scene, camera);
   if (renderer.shadowMap.needsUpdate && !state.turning && !state.riffle && !(state.intro && !state.intro.done)) renderer.shadowMap.needsUpdate = false;
   placeClasp(); // after the render: the camera's matrices are this frame's

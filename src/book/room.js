@@ -2789,6 +2789,7 @@ function makeChamber(tex, weak, renderer, scene) {
     fire: new THREE.Vector3(hx, fireGlow.position.y, WALL_Z),
     lantern: new THREE.Vector3(WALL.x0 + (lx / 1536) * (WALL.x1 - WALL.x0), wy0 + (ly / 704) * WALL.h, WALL_Z),
     flame: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z),
+    desk: { x: DESK_TOP.x, z0: DESK_TOP.z0, z1: DESK_TOP.z1 },
   };
   let around = null;
   let asked = false;
@@ -2838,7 +2839,8 @@ function makeChamber(tex, weak, renderer, scene) {
   }
   // surround(camera): the room all round, once the book is ready; paint(base): its paintings, once
   // the book lies open (never on a weak device or with Save-Data: main.js); candle(c): the candle's
-  // flicker, for its faint answer on the left wall
+  // flicker, for its faint answer on the left wall; cull(camera): just before each render, the room
+  // left out where the desk fills the frame
   return {
     group,
     update,
@@ -2846,6 +2848,7 @@ function makeChamber(tex, weak, renderer, scene) {
     surround,
     paint: (base) => (around ? around.paint(base) : (painting = base)),
     candle: (c) => around?.candle(c),
+    cull: (camera) => around?.cull(camera),
   };
 }
 
@@ -3090,7 +3093,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
     t.anisotropy = 8;
   }
   const deskTop = deskMaterial(wood, weak);
-  const desk = new THREE.Mesh(new RoundedBoxGeometry(4.6, 0.14, 3.3, 3, 0.025), deskTop.mat);
+  const desk = new THREE.Mesh(new RoundedBoxGeometry(4.6, 0.14, 3.3, 3, 0.025), deskTop.mat); // (DESK_TOP; the room's cull counts on the 0.025)
   desk.position.set(0, -0.07, -0.12);
   desk.receiveShadow = true;
   desk.renderOrder = 1; // after the book and the props: the wood they cover is never shaded
