@@ -268,7 +268,7 @@ const PAGE_BALANCE = (() => {
 // changes only how bright the paper and the pictures are, never their hue or saturation (the same
 // light before the curve would deepen the far side's colours and pale the near side's), and by the
 // candle it stops where a channel would reach white (nothing clips). A strength is the difference
-// in luminance it makes between the middles of the two pages' outer edges; the farthest print, the
+// in the brightness factor it makes between the middles of the two pages' outer edges; the farthest print, the
 // right page's foot, loses about 0.7 of a strength: its text contrast is the gate.
 export const PAGE_FALLS = { 0: 0, a: 0.07, b: 0.12, c: 0.19 };
 const FALL_R = 1.6; // the soft source's radius (world units: a page is 1 wide)
@@ -277,10 +277,13 @@ const FALL = {
   uFallK: { value: new THREE.Vector2() }, // x: light per unit of g, y: g at the spread's middle
 };
 export function aimPageFall(source, strength) {
-  const y = BT + HT; // the paper's height at the spine; the droop to the fore-edge is small
+  // a reference height just above the paper (the middle spread lies a little lower, so at c its
+  // middle reads about 0.8 % darker than before: under any threshold, and what the gates measured)
+  const y = BT + HT;
   const g = (x, z) => 1 / (1 + new THREE.Vector3(x, y, z).distanceToSquared(source) / (FALL_R * FALL_R));
   FALL.uFallSrc.value.set(source.x, source.y, source.z, FALL_R * FALL_R);
-  FALL.uFallK.value.set(strength / (g(-W, 0) - g(W, 0)), g(0, 0));
+  const d = g(-W, 0) - g(W, 0); // > 0 while the candle stands on the left page's side
+  FALL.uFallK.value.set(d > 1e-4 ? strength / d : 0, g(0, 0));
 }
 
 // Paper material: aged edges, a soft gutter shadow and the fibre relief of the sheet,
