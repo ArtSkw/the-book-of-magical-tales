@@ -3027,7 +3027,7 @@ async function init() {
   // (prototypes/capture.mjs load)
   performance.mark("book-ready");
   liftVeil();
-  room.chamber.surround(); // the room all round the desk (its code waits for this moment)
+  room.chamber.surround(camera); // the room all round the desk (its code waits for this moment)
   // (with the intro, once the book lies open: endIntro)
   if (!state.intro) {
     propsHD();

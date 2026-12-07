@@ -2714,7 +2714,7 @@ function wallSketch() {
   });
 }
 
-function makeChamber(tex, weak, renderer) {
+function makeChamber(tex, weak, renderer, scene) {
   const group = new THREE.Group();
   const basic = (map) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(ROOM.dim, ROOM.dim, ROOM.dim), fog: false });
   const flat = (map) => smoothSampled(basic(map));
@@ -2777,7 +2777,8 @@ function makeChamber(tex, weak, renderer) {
   const mats = [floor.material, wall.material];
   // The room all round the desk: the hearth's bay is one of its walls (chamberRoom.js). Built once
   // the book is ready (surround, main.js), its code a chunk of its own off the critical path; until
-  // then, a moment behind the veil, the clear colour shows round the painting as it always did.
+  // then the clear colour shows round the painting as it always did, and the room fades in from it
+  // as it comes, its programs built first (no stall in the frame it first shows).
   const wy0 = FLOOR + WALL.lift - WALL.floor * WALL.h; // the painting's bottom edge
   const [lx, ly] = HEARTH_TX.lantern;
   const at = {
@@ -2792,15 +2793,20 @@ function makeChamber(tex, weak, renderer) {
   let around = null;
   let asked = false;
   let painting = null; // paint's base, when it came first
-  function surround() {
+  function surround(camera) {
     if (asked) return;
     asked = true;
     import("./chamberRoom.js")
       .then(({ makeChamberRoom }) => {
-        around = makeChamberRoom({ at, smooth: BSPLINE, weak: weak || !tex.chamberWall, renderer });
-        group.add(around.group);
-        mats.push(...around.mats);
-        if (painting) around.paint(painting);
+        const r = makeChamberRoom({ at, smooth: BSPLINE, weak: weak || !tex.chamberWall, renderer });
+        return renderer.compileAsync(r.group, camera, scene).then(() => r);
+      })
+      .then((r) => {
+        around = r;
+        group.add(r.group);
+        mats.push(...r.mats);
+        r.arrive();
+        if (painting) r.paint(painting);
       })
       .catch(() => console.warn("[book] the room round the desk did not load; the hearth's wall stands alone"));
   }
@@ -2830,8 +2836,8 @@ function makeChamber(tex, weak, renderer) {
       hearth.uFireOn.value = fire.at === null ? 0 : fire.early ? 1 : Math.min(1, (performance.now() - fire.at) / 1200);
     }
   }
-  // surround(): the room all round, once the book is ready; paint(base): its paintings, once the
-  // book lies open (never on a weak device or with Save-Data: main.js); candle(c): the candle's
+  // surround(camera): the room all round, once the book is ready; paint(base): its paintings, once
+  // the book lies open (never on a weak device or with Save-Data: main.js); candle(c): the candle's
   // flicker, for its faint answer on the left wall
   return {
     group,
@@ -3092,7 +3098,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   scene.add(makeDeskBase(wood, env, tex, DESK_TOP));
 
   // the room behind the desk (see "the chamber")
-  const chamber = makeChamber(tex, weak, renderer);
+  const chamber = makeChamber(tex, weak, renderer, scene);
   scene.add(chamber.group);
 
   // lights: candle key (shadows), candle glow (falloff), warm fill, a breath of moonlight

@@ -16,7 +16,9 @@
 // (textures/room_shell.webp, bake_room_shell.py), fetched once the book lies open (paint) and faded
 // in over the vertex colours; those carry each panel's colours seen very much out of focus
 // (PANELS, grid), so the room is whole from its first frame at no cost in bytes, and stays so on a
-// weak device and with Save-Data, which never fetch it.
+// weak device and with Save-Data, which never fetch it. Its code comes after the book is ready,
+// so the room fades in from the clear colour when it arrives (arrive), its two programs built
+// before its first frame.
 // The beams' faces, the wall plate along the top of the back wall and the two curved braces that
 // arch over the hearth's bay are cards: soft-edged oak drawn here, shown only while the camera is
 // below ROOF_BELOW.
@@ -69,6 +71,9 @@ const AIR = [0.042, 0.022, 0.012];
 const DARK = [0.0349, 0.0199, 0.0132];
 const POST = [0.0495, 0.0247, 0.0152];
 const WARM = [1, 0.1, 0]; // the hearth's light on plaster, as the painting has it (deep red-orange)
+// the clear colour round the painting before the room comes (room.js, #0b0604), as a colour that
+// reads #0b0604 after the renderer's ACES: where the room fades in from
+const CLEAR = [0.01184, 0.00766, 0.00577];
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth01 = (a, b, x) => {
@@ -239,10 +244,11 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
   geo.setIndex(index);
   geo.computeBoundingSphere();
   // the flames' live light (§3.5): colour = painting x dim x (1 + 0.10 wFire (f - 1) + 0.05 wLantern
-  // (l - 1) + 0.39 wCandle (c - 1)); uOn: the atlas fading in over the vertex colours. The candle's
-  // flicker (main.js) swings at most 0.15 either side of 1, so its answer on the left wall is at
-  // most 6 % of the wall's value (§3.5; the first value, 0.04, was never seen)
-  const uniforms = { uFire: { value: 1 }, uLantern: { value: 1 }, uCandle: { value: 1 }, uOn: { value: 0 }, uShow: { value: 1 } };
+  // (l - 1) + 0.39 wCandle (c - 1)); uOn: the atlas fading in over the vertex colours; uIn: the room
+  // fading in from the clear colour as it arrives. The candle's flicker (main.js) swings at most
+  // 0.15 either side of 1, so its answer on the left wall is at most 6 % of the wall's value (§3.5;
+  // the first value, 0.04, was never seen)
+  const uniforms = { uFire: { value: 1 }, uLantern: { value: 1 }, uCandle: { value: 1 }, uOn: { value: 0 }, uShow: { value: 1 }, uIn: { value: 0 } };
   const LIVE_VERTEX = /* glsl */ `
 attribute vec3 flames;
 uniform float uFire, uLantern, uCandle;
@@ -260,7 +266,7 @@ varying float vLive;`;
       .replace("#include <common>", `#include <common>\n${LIVE_VERTEX}\nattribute float paint;\nuniform float uOn;\nvarying float vPaint;`)
       .replace("#include <color_vertex>", `#include <color_vertex>\n${LIVE}\nvPaint = paint * uOn;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\n${smooth}\nvarying float vLive;\nvarying float vPaint;`)
+      .replace("#include <common>", `#include <common>\n${smooth}\nvarying float vLive;\nvarying float vPaint;\nuniform float uIn;`)
       .replace("#include <map_fragment>", "")
       .replace(
         "#include <color_fragment>",
@@ -269,7 +275,7 @@ varying float vLive;`;
   vec2 roomGx = dFdx(vMapUv), roomGy = dFdy(vMapUv);
   if (vPaint > 0.0) roomC = mix(roomC, textureSmoothGrad(map, vMapUv, roomGx, roomGy).rgb, vPaint);
 #endif
-  diffuseColor.rgb *= roomC * vLive;`
+  diffuseColor.rgb = mix(vec3(${CLEAR.join(", ")}), diffuseColor.rgb * roomC * vLive, uIn);`
       );
   };
   mat.customProgramCacheKey = () => "chamber-room";
@@ -287,12 +293,12 @@ varying float vLive;`;
       .replace("#include <color_vertex>", `#include <color_vertex>\n${LIVE}`)
       .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed *= uShow;"); // hidden: every vertex at one point
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vLive;")
+      .replace("#include <common>", "#include <common>\nvarying float vLive;\nuniform float uIn;")
       // the oak drawn premultiplied (no dark fringe where it is filtered), its colour stored as sRGB
       .replace(
         "#include <map_fragment>",
         `vec4 cardT = texture2D(map, vMapUv);
-  diffuseColor.a *= cardT.a;
+  diffuseColor.a *= cardT.a * uIn;
   diffuseColor.rgb *= sRGBTransferEOTF(vec4(cardT.rgb / max(cardT.a, 1e-3), 1.0)).rgb;`
       )
       .replace("#include <color_fragment>", "diffuseColor.rgb *= vColor.rgb * vLive;");
@@ -304,9 +310,10 @@ varying float vLive;`;
 
   const group = new THREE.Group();
   group.add(shell, cardMesh);
-  // the atlas, fetched once (paint), faded in over 1.2 s (at: when it began; null before, Infinity
-  // while it loads and once it is whole)
+  // the atlas, fetched once (paint), faded in over 1.2 s; the room itself, in over 0.6 s as it
+  // arrives (at: when it began; null before, Infinity once it is whole or while the atlas loads)
   const fade = { at: null };
+  const rise = { at: null };
   function paint(base) {
     if (!stand || fade.at !== null) return;
     fade.at = Infinity;
@@ -335,6 +342,7 @@ varying float vLive;`;
   function update(f, l) {
     uniforms.uFire.value = f;
     uniforms.uLantern.value = l;
+    if (rise.at !== null && rise.at !== Infinity) uniforms.uIn.value = step(rise, 600);
     if (fade.at !== null && fade.at !== Infinity) uniforms.uOn.value = step(fade, 1200);
   }
   return {
@@ -342,6 +350,7 @@ varying float vLive;`;
     mats: [mat, cardMat],
     update,
     paint,
+    arrive: () => (rise.at = performance.now()),
     candle: (c) => (uniforms.uCandle.value = c),
   };
 }
