@@ -35,6 +35,13 @@ bibles and the prompt builders; this log keeps the why.
   the pillow's glow does not pull the eye from the book. The tapestry read as almost nothing out
   of focus; the copper read best but made the room a kitchen. The rule behind it: a wall seen out
   of focus carries a few large shapes, never rows of small things.
+  At the stage 4 gate (2026-12-07) the author decided: the box bed stays as dark as the review left
+  it (the corner deeper than bay L, the bed only half read); no mid-air cards (the quilt read as a
+  chequered panel with a hard edge, the bundles as a pale blur at the frame's top), and the depth
+  they were for comes from a depth of field in the dev-only film mode, for the trailer; the rug
+  stays, though it barely shows. The principle: dark frames round the desk are welcome as long as
+  the room has something there. The aim was to remove the void and the black, not the shadows;
+  the play of light and shade is right.
 
 - **2026-12-04: the desk and the chamber raised to the book's level.** Up close the desk and
   its props read as a game asset (tiled red-brown wood, 512 px props, the chest cut to 12 % of its
