@@ -296,7 +296,7 @@ today). On LOW and with Save-Data they are never fetched.
 | `room_wall.webp` (re-baked, same size) | 1536×704 | 34 KB (31 KB today) | critical path, as now |
 | `room_fire.webp` | 128 | unchanged, 4 KB | as now |
 | `room_shell.webp`: bay L 518×710, bay R 307×710, upper C 806×168, side walls 826×474 each, 8 px gutters | 2048×1024 | 120 KB | after open; never on LOW or Save-Data |
-| `room_cards.webp` (alpha): beam face 512×32, brace 160×220, bundles 256×192, quilt rail 192×320 | 1024×512 | 40 KB | after open; never on LOW or Save-Data |
+| `room_cards.webp` (alpha): not shipped. Both its pictures were left out at stage 4 (§3.6); `bake_room_cards.py` makes it (the quilt rail 232×348 at 96 px a unit, 9 KB). The beams and braces are drawn in code (`cardTexture`) | — | 0 (40 KB budget) | — |
 | Rug | drawn in code | 0 | with the floor |
 
 Critical path: +3 KB at most, and `capture.mjs load` must show no change in the time to
@@ -343,9 +343,9 @@ Painted into wall panels unless marked. **(A)** needs the author's approval as a
 | Box bed in an alcove | left wall, z −3.5…2.3 | A curtained bed built into the wall: a pillow, a quilt in large plain panels, a candle on a stool by its foot (dimmed, under bay L's settle); a shawl on a hook nearer the front. The author's pick at the stage 3 gate (`room-side-left-b`), replacing the scroll racks: out of focus their rows of small scrolls read as blobs. Dark and quiet, because the candle flame stands against this wall in T4 |
 | Dresser with pewter plates and mugs | right wall, z −4.4…0.5 | The burrow's pantry corner. The plates catch the fire as a row of soft discs |
 | Beams and braces | ceiling; cards | Smoke-dark oak, a warm edge underneath near the hearth |
-| Hanging bundles (card) | from beam 1, x −3.4…−1.0, down to y = 2.3 | Dried herbs, a string of onions, one small copper pan with a single glint |
-| Quilt on a wooden rail **(A)** (card) | x −4.6…−3.2, z −3.6, top at y = 0.3 | A quilt warming by the fire for bedtime. Chosen because it is flat in life, so a card cannot betray it. The one object that slides against the wall in every orbit |
-| Rug **(A)** | floor, x −3.4…3.4, z −2.9…3.3 | Worn wool, dark indigo-brown with a faded border, much quieter than the runner. Shows in the app's upright frames |
+| Hanging bundles (card) | from beam 1, x −3.4…−1.0, down to y = 2.3 | Dried herbs, a string of onions, one small copper pan with a single glint. **Left out at stage 4, pending the author:** hung here, they enter no test frame but as a blur 13–45 px tall at its top edge (T2, T5, T7, T8); hung lower, they would hang before the hearth's painting, its own painted herbs, and could read as a figure. The raw (`room-card-bundles`, four large shapes) and its bake stay |
+| Quilt on a wooden rail **(A)** (card) | x −4.6…−3.2, z −3.6, top at y = 0.3 | A quilt warming by the fire for bedtime. Chosen because it is flat in life, so a card cannot betray it. The one object that slides against the wall in every orbit. **Left out at stage 4, pending the author:** the fresh-context review read it as a panel set before the settle in T5 and T8 (its patchwork a grid of squares, its edge the sharpest thing behind the desk), and at the painting's own proportions (2.42 units wide for its 85 cm) it hides the settle's seat |
+| Rug **(A)** | floor, x −3.4…3.4, z −2.9…3.3 | Worn wool, dark indigo-brown with a faded border, much quieter than the runner. Shows in the app's upright frames. Built (stage 4) of a few large shapes: a field dyed in broad uneven bands, a faded border with one guard line, the ghost of a lozenge, worn paler where feet go, fringed short ends; the hearth rug lies over its far edge |
 
 Left out on purpose: a chair (it would stand where the camera is), a second candle, anything
 alive, anything hanging that could read as a figure (the cloak stays where the author approved it),
