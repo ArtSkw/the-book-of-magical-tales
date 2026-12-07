@@ -1,0 +1,12 @@
+REFS: room-wall.png, room-bay-left.png
+SIZE: 1536x1024, landscape. TRANSPARENT background (keep the alpha channel); nothing but the objects.
+
+USE: things hanging from a ceiling beam in the room of the attached pictures (two stretches of the same wall, already painted and approved), seen straight on, later put out of focus and placed in front of the wall. Paint them IN FOCUS, as clean shapes with clean edges on full transparency. No beam, no wall, no shadow on any background.
+
+CONTENT: only FOUR large, simple shapes, well apart, hanging in a loose row from short cords that leave the top edge of the picture: two big bunches of dried herbs like the bunch in the first reference, one short plait of four large onions, and one small copper pan hanging by its handle with a single warm glint. Each one reads as a single clear silhouette, even when blurred: no rows of small things, no small leaves or stems picked out, nothing else in the picture. They hang to different lengths; the longest reaches 85% of the height.
+
+LIGHT AND COLOUR: lit from below and behind by a low fire: warm orange rims along the lower edges, the bodies in deep warm shadow. Muted: straw, sage, umber, copper.
+
+STYLE: a painterly matte painting for a cosy fantasy film interior, in warm oil or gouache: broad confident brushwork, simple readable shapes, a clear plan of light and dark, no ink outlines, no texture noise. Never photographic, never 3D-rendered, never cartoon. Match the attached references exactly in brushwork, palette, plaster, oak and the scale of things: this picture is another part of the same room.
+
+AVOID: people, animals, faces; any text, letters, numbers or runes (spines, maps and scrolls stay plain); weapons, antlers, skulls; anything copied from a film set; modern objects; strong perspective; a ceiling; lens flare, light rays, floating sparks, smoke; soft focus or blur; busy detail; pure black; white.

@@ -2127,9 +2127,13 @@ const HEARTH = { u: 0.31, v: 0.297 }; // the fire's bright centre in the paintin
 const HEARTH_TX = { fire: [476, 209], kettle: [476, 334, 78, 64], lantern: [950, 564, 2.2], k: 1.5 };
 const glf = (n) => Number(n).toFixed(2);
 const ROOM = { dim: 0.6 }; // how much of its own light the painted room keeps
+// the floor's darkest, in linear light (#150b06 on screen): the drawn floor's, and the floor in the
+// dark round it (chamberRoom.js)
+const FLOOR_DARK = [0.0335, 0.0187, 0.0119];
 // Drawn at w x h and kept at `soft` of that (antialiased and a little soft); seen magnified, the
 // smooth sampling below (smoothSampled) blurs it on like a lens out of focus.
-function softTex(w, h, soft, draw) {
+// (`after`: a last touch on the kept pixels)
+function softTex(w, h, soft, draw, after) {
   const big = document.createElement("canvas");
   big.width = w;
   big.height = h;
@@ -2138,7 +2142,28 @@ function softTex(w, h, soft, draw) {
     g.imageSmoothingQuality = "high";
     g.drawImage(big, 0, 0, sw, sh);
     big.width = big.height = 0;
+    after?.(g, sw, sh);
   });
+}
+// The darkest values lifted softly towards `floor` (linear, as a painting's texel holds it), a
+// smooth max per channel that leaves everything well above it as drawn (the painting's firelit
+// air does the same, bake_room.py)
+function liftDarks(floor) {
+  const lut = floor.map((c) => {
+    const a = (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055) * 255;
+    const k = 0.25 * a;
+    return Uint8ClampedArray.from({ length: 256 }, (_, v) => Math.round(a + k * Math.log1p(Math.exp((v - a) / k))));
+  });
+  return (g, w, h) => {
+    const img = g.getImageData(0, 0, w, h);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = lut[0][d[i]];
+      d[i + 1] = lut[1][d[i + 1]];
+      d[i + 2] = lut[2][d[i + 2]];
+    }
+    g.putImageData(img, 0, 0);
+  };
 }
 
 // The painted room is seen far larger than its texels in some framings (a phone held upright
@@ -2407,10 +2432,11 @@ function softGlow(size = 128) {
 
 // The floor from above, painted as albedo times light (multiplied, so the boards keep their
 // grain and seams where the fire lights them, as the painted boards at the foot of the wall do):
-// worn oak boards running along the wall, a hearth rug between the desk and the fire, the
-// hearth's light falling off from the foot of the wall (as warm and bright there as the
-// painting's own boards, so that floor and wall meet without a seam), only the room's dim
-// bounce under and in front of the desk, and darkness at the edges. Drawn at ~114 px a unit and
+// worn oak boards running along the wall, an old indigo rug under the desk, a hearth rug between
+// it and the fire, the hearth's light falling off from the foot of the wall (as warm and bright
+// there as the painting's own boards, so that floor and wall meet without a seam), only the room's
+// dim bounce under and in front of the desk, and darkness at the edges, lifted to the room's dark floor
+// (FLOOR_DARK), as the floor round it is: never black. Drawn at ~114 px a unit and
 // kept at a quarter of that, then sampled smooth (smoothSampled): as soft and out of focus as the
 // painted wall beside it, never the grid of its texels, even where a phone held upright sees it
 // many times magnified.
@@ -2455,13 +2481,7 @@ function floorTexture(x0, x1, z0, z1) {
       g.fillRect(0, y + 1.5, h, 2);
     }
     g.restore();
-    // ---- the hearth rug: a madder border with an ochre guard line and a running lozenge, a
-    // terracotta field with a stepped medallion, fringed short ends, worn paler here and there
-    const R = { x: 0.7, z: -3.65, a: 1.9, b: 0.85 };
-    const box = (inset, c) => {
-      g.fillStyle = c;
-      g.fillRect(px(R.x - R.a + inset), pz(R.z - R.b + inset), (2 * (R.a - inset)) * k, (2 * (R.b - inset)) * k);
-    };
+    // a lozenge on the floor: its centre, its half widths along x and z
     const lozenge = (x, z, a, b, c) => {
       g.fillStyle = c;
       g.beginPath();
@@ -2471,6 +2491,54 @@ function floorTexture(x0, x1, z0, z1) {
       g.lineTo(px(x), pz(z + b));
       g.closePath();
       g.fill();
+    };
+    // ---- the rug under the desk (CHAMBER_DIRECTION.md §3.6): old wool, dark indigo-brown, much
+    // quieter than the runner; a few large shapes only: its field dyed in broad uneven bands (one
+    // dye lot running into the next), a faded border with one guard line, the ghost of a lozenge in
+    // the middle, worn paler where feet go, fringed short ends. Under the hearth rug where they meet.
+    const rr = rng(91); // its own: the hearth rug and the boards keep theirs
+    const U = { x0: -3.4, x1: 3.4, z0: -2.9, z1: 3.3 };
+    const rect = (x0, z0, x1, z1, c) => {
+      g.fillStyle = c;
+      g.fillRect(px(x0), pz(z0), (x1 - x0) * k, (z1 - z0) * k);
+    };
+    g.strokeStyle = "rgba(150,128,100,0.5)";
+    g.lineWidth = 2;
+    for (const x of [U.x0, U.x1]) {
+      const s = x < 0 ? -1 : 1;
+      for (let z = U.z0 + 0.05; z < U.z1 - 0.03; z += 0.04) {
+        g.beginPath();
+        g.moveTo(px(x), pz(z));
+        g.lineTo(px(x + s * (0.06 + rr() * 0.04)), pz(z + (rr() - 0.5) * 0.03));
+        g.stroke();
+      }
+    }
+    rect(U.x0, U.z0, U.x1, U.z1, "#3e3236"); // the border, its madder long since faded
+    const B = 0.42; // the border's width
+    rect(U.x0 + B - 0.07, U.z0 + B - 0.07, U.x1 - B + 0.07, U.z1 - B + 0.07, "#5a4a3c"); // the guard line
+    rect(U.x0 + B, U.z0 + B, U.x1 - B, U.z1 - B, "#2c2732"); // the field
+    // the field's dye lots: broad bands across it, a little lighter or browner
+    for (let z = U.z0 + B, i = 0; z < U.z1 - B; i++) {
+      const d = 0.5 + rr() * 0.9;
+      const c = i % 2 ? `rgba(70,58,62,${0.25 + rr() * 0.2})` : `rgba(38,34,48,${0.2 + rr() * 0.2})`;
+      rect(U.x0 + B, z, U.x1 - B, Math.min(z + d, U.z1 - B), c);
+      z += d;
+    }
+    lozenge(0, (U.z0 + U.z1) / 2, 1.7, 1.5, "rgba(84,64,56,0.35)"); // the medallion, all but gone
+    lozenge(0, (U.z0 + U.z1) / 2, 0.9, 0.8, "rgba(40,34,46,0.45)");
+    // worn paler: in front of the desk where the reader's feet go, and at its ends
+    for (const [x, z, a, b] of [[0, 2.5, 1.6, 0.6], [-2.6, 0.2, 0.5, 1.2], [2.6, 0.4, 0.5, 1.1]]) {
+      g.fillStyle = "rgba(150,130,120,0.09)";
+      g.beginPath();
+      g.ellipse(px(x), pz(z), a * k, b * k, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    // ---- the hearth rug: a madder border with an ochre guard line and a running lozenge, a
+    // terracotta field with a stepped medallion, fringed short ends, worn paler here and there
+    const R = { x: 0.7, z: -3.65, a: 1.9, b: 0.85 };
+    const box = (inset, c) => {
+      g.fillStyle = c;
+      g.fillRect(px(R.x - R.a + inset), pz(R.z - R.b + inset), (2 * (R.a - inset)) * k, (2 * (R.b - inset)) * k);
     };
     g.strokeStyle = "rgba(200,166,118,0.6)";
     g.lineWidth = 2.5;
@@ -2560,7 +2628,7 @@ function floorTexture(x0, x1, z0, z1) {
     g.drawImage(L, 0, 0);
     g.globalCompositeOperation = "source-over";
     L.width = L.height = 0;
-  });
+  }, liftDarks(FLOOR_DARK));
 }
 
 // The far wall in plain shapes, laid out as the painting is (prompts/room-wall.txt, the lower
@@ -2646,7 +2714,7 @@ function wallSketch() {
   });
 }
 
-function makeChamber(tex, weak) {
+function makeChamber(tex, weak, renderer, scene) {
   const group = new THREE.Group();
   const basic = (map) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(ROOM.dim, ROOM.dim, ROOM.dim), fog: false });
   const flat = (map) => smoothSampled(basic(map));
@@ -2707,21 +2775,60 @@ function makeChamber(tex, weak) {
   foot.position.set((WALL.x0 + WALL.x1) / 2, FLOOR + footH / 2 - 0.02, WALL_Z + 0.015);
   group.add(floor, wall, foot, fireGlow, firePool, fireStreak);
   const mats = [floor.material, wall.material];
+  // The room all round the desk: the hearth's bay is one of its walls (chamberRoom.js). Built once
+  // the book is ready (surround, main.js), its code a chunk of its own off the critical path; until
+  // then the clear colour shows round the painting as it always did, and the room fades in from it
+  // as it comes, its programs built first (no stall in the frame it first shows).
+  const wy0 = FLOOR + WALL.lift - WALL.floor * WALL.h; // the painting's bottom edge
+  const [lx, ly] = HEARTH_TX.lantern;
+  const at = {
+    floor: FLOOR,
+    floorDark: FLOOR_DARK,
+    wallZ: WALL_Z,
+    wall: { x0: WALL.x0, x1: WALL.x1, y0: wy0, y1: wy0 + WALL.h, y2: wy0 + (WALL.h * 1024) / 704 }, // (its upper part: the painting's own 1024 rows, bake_room.py)
+    fire: new THREE.Vector3(hx, fireGlow.position.y, WALL_Z),
+    lantern: new THREE.Vector3(WALL.x0 + (lx / 1536) * (WALL.x1 - WALL.x0), wy0 + (ly / 704) * WALL.h, WALL_Z),
+    flame: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z),
+    desk: { x: DESK_TOP.x, z0: DESK_TOP.z0, z1: DESK_TOP.z1 },
+  };
+  let around = null;
+  let asked = false;
+  let painting = null; // paint's base, when it came first
+  function surround(camera) {
+    if (asked) return;
+    asked = true;
+    import("./chamberRoom.js")
+      .then(({ makeChamberRoom }) => {
+        const r = makeChamberRoom({ at, smooth: BSPLINE, weak: weak || !tex.chamberWall, renderer });
+        return renderer.compileAsync(r.group, camera, scene).then(() => r);
+      })
+      .then((r) => {
+        around = r;
+        group.add(r.group);
+        mats.push(...r.mats);
+        r.arrive();
+        if (painting) r.paint(painting);
+      })
+      .catch(() => console.warn("[book] the room round the desk did not load; the hearth's wall stands alone"));
+  }
   const base = { glow: fireGlow.material.opacity, pool: firePool.material.opacity, streak: fireStreak.material.opacity };
   // t: seconds (frozen for review: still=1&t=); light: the room's share of the candle coming up
   // (the intro), 0..1; motion: false with reduced motion
   function update(t, light = 1, motion = true) {
     const f = hearthFlicker(t, motion);
+    const breath = lanternBreath(t, motion);
     const k = ROOM.dim * (0.45 + 0.55 * light);
     for (const m of mats) m.color.setScalar(k);
     fireGlow.material.opacity = base.glow * f * light;
     firePool.material.opacity = base.pool * f * light;
     fireStreak.material.opacity = base.streak * f * light;
+    // the flames on the room's walls: still with reduced motion
+    around?.update(motion ? f : 1, motion ? breath : 1);
     if (hearth) {
       fire.updated = true;
       hearth.uTime.value = t;
       hearth.uFire.value = f;
-      hearth.uLantern.value = lanternBreath(t, motion) * light;
+      hearth.uLantern.value = breath * light;
       hearth.uEmber.value = noise1(t * (motion ? 0.45 : 0.15) + 7);
       hearth.uLick.value = motion && !weak ? 1 : 0;
       // the light on the stone leans as the fire does: ~±3 % across the hearth
@@ -2730,7 +2837,19 @@ function makeChamber(tex, weak) {
       hearth.uFireOn.value = fire.at === null ? 0 : fire.early ? 1 : Math.min(1, (performance.now() - fire.at) / 1200);
     }
   }
-  return { group, update, painted: Boolean(tex.chamberWall) };
+  // surround(camera): the room all round, once the book is ready; paint(base): its paintings, once
+  // the book lies open (never on a weak device or with Save-Data: main.js); candle(c): the candle's
+  // flicker, for its faint answer on the left wall; cull(camera): just before each render, the room
+  // left out where the desk fills the frame
+  return {
+    group,
+    update,
+    painted: Boolean(tex.chamberWall),
+    surround,
+    paint: (base) => (around ? around.paint(base) : (painting = base)),
+    candle: (c) => around?.candle(c),
+    cull: (camera) => around?.cull(camera),
+  };
 }
 
 // ---------- the props with real geometry (CC0 models, public/assets/book3d/models) ----------
@@ -2974,7 +3093,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
     t.anisotropy = 8;
   }
   const deskTop = deskMaterial(wood, weak);
-  const desk = new THREE.Mesh(new RoundedBoxGeometry(4.6, 0.14, 3.3, 3, 0.025), deskTop.mat);
+  const desk = new THREE.Mesh(new RoundedBoxGeometry(4.6, 0.14, 3.3, 3, 0.025), deskTop.mat); // (DESK_TOP; the room's cull counts on the 0.025)
   desk.position.set(0, -0.07, -0.12);
   desk.receiveShadow = true;
   desk.renderOrder = 1; // after the book and the props: the wood they cover is never shaded
@@ -2982,7 +3101,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   scene.add(makeDeskBase(wood, env, tex, DESK_TOP));
 
   // the room behind the desk (see "the chamber")
-  const chamber = makeChamber(tex, weak);
+  const chamber = makeChamber(tex, weak, renderer, scene);
   scene.add(chamber.group);
 
   // lights: candle key (shadows), candle glow (falloff), warm fill, a breath of moonlight
@@ -3125,6 +3244,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
     const sway = (Math.sin(t * 7.3 + y * 3) * 0.03 + Math.sin(t * 2.3) * 0.02 + Math.sin(t * 13.1 + 1.7) * 0.007) * y * y;
     deskTop.uniforms.uFlame.value.set(CANDLE.x + sway * 0.085, FLAME_Y, CANDLE.z);
     deskShadows.breathe(f);
+    chamber.candle(f);
   };
   // the book's front board (book.cover, -PI closed .. 0 open): the crease under its half of the
   // book shows as the board comes down onto the desk

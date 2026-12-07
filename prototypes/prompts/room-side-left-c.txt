@@ -1,0 +1,19 @@
+REFS: room-wall.png, room-bay-left.png
+SIZE: 1536x1024, landscape. OPAQUE (no transparency, no alpha).
+
+USE: the FIRST attached picture is the far wall of a small chamber, with its hearth. The SECOND is the stretch of the same far wall to the left of the hearth, already painted and approved: it shows the brushwork, palette, light and the scale of things this picture must match exactly. Paint the LEFT SIDE WALL of the same room: a wall about 3.5 m long, shown here from the floor to 2.3 m. Its RIGHT end is the corner where it meets the far wall, just beyond the tall shelves at the left of the second picture. Do not repeat anything else from either reference. It is later put out of focus by a lens blur, so paint it IN FOCUS with clear shapes; do not blur it.
+
+VIEW: a straight-on, flat elevation of ONE wall: no perspective convergence. The bottom edge is the floor line: a strip about 10% of the height of worn oak floorboards, as in the second reference. A dark oak beam runs across at about 86% of the height; above it is darkness.
+
+CONTENT, from the right end to the left:
+- the right 12%: tall shelves of books and jars coming round the corner, very dark.
+- from 40% to 84% of the width: a long dark iron rail fixed under the beam, from which hang FIVE LARGE copper pans and pots of different sizes on hooks, well spaced, the largest as wide as a tenth of the picture, and one long ladle. Below them, against the wall: a heavy low oak sideboard with two cupboard doors, carrying two big round earthenware jugs and one wide copper basin. Few objects, all large, clear round shapes.
+- from 18% to 38%: bare plaster with one plain iron hook holding a bunch of dried herbs.
+- the left 18%: plain wall falling into deep darkness.
+- dark oak posts at about 38% and 87% of the width.
+
+LIGHT AND COLOUR: the fire is OUTSIDE the picture, beyond the right end, low. Each copper piece holds ONE soft warm reflection of it on its rounded side facing right, brightest near the right end and fading along the rail; the posts' right sides and the sideboard's top edge carry thin warm lines. Everything else is deep warm umber. DARK, quiet and even: this wall stands behind a candle flame and must not draw the eye. No blue, no saturated colour.
+
+STYLE: a painterly matte painting for a cosy fantasy film interior, in warm oil or gouache: broad confident brushwork, simple readable shapes, a clear plan of light and dark, no ink outlines, no texture noise. Never photographic, never 3D-rendered, never cartoon. Match the attached references exactly in brushwork, palette, plaster, oak and the scale of things: this picture is another part of the same room.
+
+AVOID: people, animals, faces; any text, letters, numbers or runes (spines, maps and scrolls stay plain); weapons, antlers, skulls; anything copied from a film set; modern objects; strong perspective; a ceiling; lens flare, light rays, floating sparks, smoke; soft focus or blur; busy detail; pure black; white.

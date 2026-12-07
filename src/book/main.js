@@ -47,6 +47,8 @@
 //   deskDetail=0|1      the desk's finest detail (its scratches and micro-grain) off / on from the start
 //                       (else on, off on a weak device; see adaptResolution)
 //   hd=1                the props' full detail fetched at once and swapped in view (room.js loadPropsHD)
+//   void=1              the clear colour magenta: any pixel the room leaves uncovered shows
+//                       (prototypes/capture.mjs voids counts them over the chamber's test set)
 import * as THREE from "three";
 import { createBook, thicknessFor, sideProfile, leafSwing, W, D, BT, SQUARE, HINGE } from "./book.js";
 import { createRoom, loadProps, loadPropsHD, bakeMicroGrain, bakeDeskNoise, CANDLE } from "./room.js";
@@ -2654,6 +2656,7 @@ function endIntro() {
   renderer.shadowMap.needsUpdate = true;
   sound.arrive(soundSpot()); // the first tale's opening theme, once the book lies open
   propsHD();
+  roomArt();
 }
 function showChrome() {
   els.chrome.forEach((c) => c.classList.remove("hidden"));
@@ -2835,6 +2838,7 @@ function frame() {
   }
 
   room.swapHD(camera, HD_NOW);
+  room.chamber.cull(camera); // the room round the desk left out where the desk fills the frame
   renderer.render(scene, camera);
   if (renderer.shadowMap.needsUpdate && !state.turning && !state.riffle && !(state.intro && !state.intro.done)) renderer.shadowMap.needsUpdate = false;
   placeClasp(); // after the render: the camera's matrices are this frame's
@@ -2919,6 +2923,16 @@ async function prepareHD(name, obj) {
   if (!(await room.prepareHD(name, obj, camera))) await placeLate(name, obj);
 }
 
+// The paintings of the room all round the desk (room.js, chamberRoom.js), as the props' second wave:
+// once the book lies open, never on a weak device or with Save-Data on (the room keeps its own
+// colours there)
+let roomPainted = false;
+function roomArt() {
+  if (roomPainted || LOW || lean()) return;
+  roomPainted = true;
+  room.chamber.paint(BASE);
+}
+
 async function init() {
   resize();
   loaded = await loadAll();
@@ -2927,6 +2941,7 @@ async function init() {
   room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, parchmentImg: loaded.parchment, shadowSize: LOW ? 1024 : 2048, weak: LOW });
   room.base = { key: room.key.intensity, glow: room.glow.intensity };
   room.deskDetail(adapt.fade); // (a weak device starts without the desk's finest detail)
+  if (REVIEW && rp.get("void") === "1") scene.background = new THREE.Color(0xff00ff); // (review: see the header)
   // (no await from here until the book's first pages are drawn: a resize or a font arriving
   // meanwhile would find a book with no pages yet)
   const props = await propsIn;
@@ -3013,7 +3028,12 @@ async function init() {
   // (prototypes/capture.mjs load)
   performance.mark("book-ready");
   liftVeil();
-  if (!state.intro) propsHD(); // (with the intro, once the book lies open: endIntro)
+  room.chamber.surround(camera); // the room all round the desk (its code waits for this moment)
+  // (with the intro, once the book lies open: endIntro)
+  if (!state.intro) {
+    propsHD();
+    roomArt();
+  }
   // every other picture now streams in behind the veil (prefetch puts the neighbours first)
   wantArt(artOrder());
   // review aid: the measured body size at the reading pose, readable without a running frame loop

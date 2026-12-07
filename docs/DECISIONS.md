@@ -4,6 +4,45 @@ Directions the author approved or rejected, with the reason, so no session
 re-opens them. Newest first. The rules that follow from them live in the
 bibles and the prompt builders; this log keeps the why.
 
+- **2026-12-06: a room all round the desk (the painted room).** The chamber was one painted,
+  blurred plane; a wider or moving camera (a trailer, a portfolio cover) saw black left of the hearth
+  and above it. The author approved direction B of `docs/pilot/CHAMBER_DIRECTION.md`: a real box of
+  a room (walls, beamed ceiling, floor) carrying out-of-focus paintings in the hearth painting's
+  look, the approved hearth and its living fire kept in place, the three flames breathing on the
+  walls, a few soft cards in mid-air for parallax, no post-processing, nothing more on the critical
+  path, the room's paintings after the book opens and none on LOW or Save-Data. Added by the
+  author: a small window with a thin crescent moon and a few stars and a faint cool moonlight
+  (the room's one cool note); the door, the quilt warming on a rail by the fire and a rug under the
+  desk ("cosy, charming and immersive"). The trailer camera's limits are left for the trailer; no
+  film-mode depth of field for now. Rejected: a fully built 3D room (direction C), several
+  milliseconds a frame and a game-asset look; a wider flat wall (A), still a backdrop in an orbit.
+  Built on its own branch and PR, after the desk PR.
+  At the first gate the author approved the left bay painting (the settle, the moonlit window, the
+  shelves) as the style for the other walls, and the darkest floor lifted from near-black to a
+  very dark brown in the upright openings (the spec's "no black in the room" wins over "the app's
+  frames change by under 2 %").
+  At the stage 3 gate (2026-12-06) the author rejected the left side wall's scroll racks: out of
+  focus, the rows of small scrolls read as strange blobs on shelves, not as anything. A new
+  subject is to be found for it, in a medieval room with a hobbit-hole warmth. Approved: the
+  candle's answer on the left wall only, at 0.39 (the spec's 0.04 was invisible; on bay L it would
+  make the night in the window flicker); the lute and the bench on the right wall and the door as
+  painted stay. The left wall is to be darkened about 20 % (so the corner reads deeper than bay L),
+  but only once it is repainted.
+  Of three drafts for the left wall (a tapestry with an oak, a box bed in an alcove, copper pans
+  on a rail; `room-side-left-a/b/c`), the author chose the box bed (2026-12-07): a curtained bed
+  built into the wall, a pillow and a quilt, a candle on a stool. It is the one that tells
+  something (a room where a child is read to at bedtime). Its candle is dimmed by about half, so
+  the pillow's glow does not pull the eye from the book. The tapestry read as almost nothing out
+  of focus; the copper read best but made the room a kitchen. The rule behind it: a wall seen out
+  of focus carries a few large shapes, never rows of small things.
+  At the stage 4 gate (2026-12-07) the author decided: the box bed stays as dark as the review left
+  it (the corner deeper than bay L, the bed only half read); no mid-air cards (the quilt read as a
+  chequered panel with a hard edge, the bundles as a pale blur at the frame's top), and the depth
+  they were for comes from a depth of field in the dev-only film mode, for the trailer; the rug
+  stays, though it barely shows. The principle: dark frames round the desk are welcome as long as
+  the room has something there. The aim was to remove the void and the black, not the shadows;
+  the play of light and shade is right.
+
 - **2026-12-04: the desk and the chamber raised to the book's level.** Up close the desk and
   its props read as a game asset (tiled red-brown wood, 512 px props, the chest cut to 12 % of its
   mesh, nothing seated on the wood). The author approved the art direction in
