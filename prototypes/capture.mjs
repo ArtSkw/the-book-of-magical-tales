@@ -244,9 +244,13 @@ for (let yaw = -50; yaw <= 50; yaw += 5) {
 // a firelit room (blue under green), the cream page, or the window's night blue.
 const MAGENTA = 40;
 async function voids(base, out, ids = "") {
-  const want = ids ? ids.split(",") : null;
+  const want = ids && ids !== "all" ? ids.split(",") : null;
   const pick = ([id]) => !want || want.some((w) => id === w || (w === "orbit" ? id.startsWith("orbit") : /^[TA]$/.test(w) && id[0] === w && /\d$/.test(id)));
   const set = TEST_SET.filter(pick);
+  if (!set.length) {
+    console.error(`no frame of the test set matches "${ids}"`);
+    process.exit(1);
+  }
   const extra = new URLSearchParams(process.env.EXTRA || "");
   const settle = Number(process.env.SETTLE || 5000);
   let total = 0;
