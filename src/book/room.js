@@ -2809,18 +2809,19 @@ function makeChamber(tex, weak, renderer) {
   // (the intro), 0..1; motion: false with reduced motion
   function update(t, light = 1, motion = true) {
     const f = hearthFlicker(t, motion);
+    const breath = lanternBreath(t, motion);
     const k = ROOM.dim * (0.45 + 0.55 * light);
     for (const m of mats) m.color.setScalar(k);
     fireGlow.material.opacity = base.glow * f * light;
     firePool.material.opacity = base.pool * f * light;
     fireStreak.material.opacity = base.streak * f * light;
     // the flames on the room's walls: still with reduced motion
-    around?.update(motion ? f : 1, motion ? lanternBreath(t, true) : 1);
+    around?.update(motion ? f : 1, motion ? breath : 1);
     if (hearth) {
       fire.updated = true;
       hearth.uTime.value = t;
       hearth.uFire.value = f;
-      hearth.uLantern.value = lanternBreath(t, motion) * light;
+      hearth.uLantern.value = breath * light;
       hearth.uEmber.value = noise1(t * (motion ? 0.45 : 0.15) + 7);
       hearth.uLick.value = motion && !weak ? 1 : 0;
       // the light on the stone leans as the fire does: ~±3 % across the hearth
