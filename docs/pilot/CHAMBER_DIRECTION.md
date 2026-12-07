@@ -73,8 +73,11 @@ The lens is 24° vertical. Half the horizontal angle is 16° at 4:3, 21° at 16:
 
 All view directions are (0.2, −0.55, −0.81) sideways and steeper upright. Two things follow. The
 upright cameras stand *above* any believable ceiling (y = 4.6), so the ceiling and everything
-hanging from it must vanish from above (§3.2). And the reading pose never draws the room, so the
-room costs nothing during reading if its meshes are frustum-culled.
+hanging from it must vanish from above (§3.2). And no reading pose sees the room: painted flat
+green, it covered no pixel in reading on the tablet sideways and upright, the laptop and the phone
+both ways. The frustum cannot leave it out (the shell's bounds hold every camera), so the room
+skips its own draw whenever the frame's four corners land on the desk top's flat (`cull` in
+`chamberRoom.js`), and reading draws as many calls as on `main` in all five.
 
 ### 1.2 The envelope for trailer and cover
 
@@ -290,11 +293,14 @@ Sampling uses the existing `smoothSampled` (four taps) on the full tier, plain b
 The blur is fixed: it does not shrink as the camera pulls back. At 12 units the room is softer
 than a real lens would leave it. That reads as a shallow-focus film look and matches the app.
 
-**Loading.** The shell and card geometry are built with the room, coloured by vertex colours (the
-light plan of §3.5 evaluated per vertex), so the room is complete from the first frame at 0 bytes.
-The two atlases are fetched after the book lies open, with the full-detail props, and each fades
-in over 1.2 s through a uniform that mixes vertex colour to texture (the fire mask does the same
-today). On LOW and with Save-Data they are never fetched.
+**Loading.** The shell and card geometry are built in a chunk of their own (`chamberRoom.js`),
+asked for at `book-ready`, and coloured by vertex colours (the light plan of §3.5 evaluated per
+vertex), so the room is complete from its first frame with no texture. Its two programs are built
+(`compileAsync`) before it joins the scene, and it fades in from the clear colour over 0.6 s: on a
+slow line it comes after the veil (in A3 its top corners show) and rises rather than pops. The
+atlas is fetched after the book lies open, with the full-detail props, and fades in over 1.2 s
+through a uniform that mixes vertex colour to texture (the fire mask does the same). On LOW and
+with Save-Data it is never fetched.
 
 ### 3.4 Assets and budgets
 
@@ -306,7 +312,8 @@ today). On LOW and with Save-Data they are never fetched.
 | `room_cards.webp` (alpha): not shipped. Both its pictures were dropped at stage 4 (§3.6); `bake_room_cards.py` makes it (the quilt rail 232×348 at 96 px a unit, 9 KB). The beams and braces are drawn in code (`cardTexture`) | — | 0 (40 KB budget) | — |
 | Rug | drawn in code | 0 | with the floor |
 
-Critical path: +3 KB at most, and `capture.mjs load` must show no change in the time to
+Critical path: +3 KB at most, counted on the wire as `capture.mjs load` counts it (gzip, as the
+preview server and GitHub Pages send it), and `capture.mjs load` must show no change in the time to
 `book-ready`. After open: 160 KB at most. GPU memory: 8 MB + 2 MB without mipmaps (the paintings
 are always magnified).
 
@@ -510,7 +517,7 @@ bilinear sampling on the shell, then the desk detail steps the author already ap
 | Background pixels | clear colour | one opaque unlit sample (four taps on full tier), drawn after the desk so covered pixels are rejected by depth |
 | Overdraw | glows only | plus the cards: under 4 % of the frame in T1 |
 | Opening frame, M4 | 9.2 ms | 9.4–9.5 ms; budget +0.3 ms |
-| Reading frame | | unchanged: every room mesh is outside the frustum |
+| Reading frame | | unchanged: the room covers no pixel there and skips its draw (§1.1); draw calls as on `main` |
 
 ### 3.10 Risks, largest first
 
