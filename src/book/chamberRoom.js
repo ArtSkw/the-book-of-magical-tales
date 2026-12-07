@@ -241,8 +241,7 @@ export function makeChamberRoom({ at, smooth, weak, renderer }) {
   // the flames' live light (§3.5): colour = painting x dim x (1 + 0.10 wFire (f - 1) + 0.05 wLantern
   // (l - 1) + 0.39 wCandle (c - 1)); uOn: the atlas fading in over the vertex colours. The candle's
   // flicker (main.js) swings at most 0.15 either side of 1, so its answer on the left wall is at
-  // most 6 % of the wall's value (the spec's 0.04, with its weight falling off linearly to 8 units,
-  // left 0.1 % there: never seen)
+  // most 6 % of the wall's value (§3.5; the first value, 0.04, was never seen)
   const uniforms = { uFire: { value: 1 }, uLantern: { value: 1 }, uCandle: { value: 1 }, uOn: { value: 0 }, uShow: { value: 1 } };
   const LIVE_VERTEX = /* glsl */ `
 attribute vec3 flames;
@@ -305,7 +304,8 @@ varying float vLive;`;
 
   const group = new THREE.Group();
   group.add(shell, cardMesh);
-  // the atlas, fetched once (paint), faded in over 1.2 s
+  // the atlas, fetched once (paint), faded in over 1.2 s (at: when it began; null before, Infinity
+  // while it loads and once it is whole)
   const fade = { at: null };
   function paint(base) {
     if (!stand || fade.at !== null) return;
@@ -325,14 +325,17 @@ varying float vLive;`;
       () => console.warn("[book] the room's paintings did not load; it stays in its own colours")
     );
   }
+  // a fade's share of its way, eased; it ends (Infinity) once whole
+  const step = (f, ms) => {
+    const k = Math.min(1, (performance.now() - f.at) / ms);
+    if (k === 1) f.at = Infinity;
+    return k * k * (3 - 2 * k);
+  };
   // f, l: the hearth's flicker and the lantern's breath (1 with reduced motion: still)
   function update(f, l) {
     uniforms.uFire.value = f;
     uniforms.uLantern.value = l;
-    if (fade.at !== null && fade.at !== Infinity) {
-      const k = Math.min(1, (performance.now() - fade.at) / 1200);
-      uniforms.uOn.value = k * k * (3 - 2 * k);
-    }
+    if (fade.at !== null && fade.at !== Infinity) uniforms.uOn.value = step(fade, 1200);
   }
   return {
     group,
