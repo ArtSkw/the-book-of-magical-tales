@@ -4,6 +4,18 @@ Directions the author approved or rejected, with the reason, so no session
 re-opens them. Newest first. The rules that follow from them live in the
 bibles and the prompt builders; this log keeps the why.
 
+- **2026-12-07: the candle's light on the pages changes their brightness only.** The author
+  asked for the light on the book to follow the light sources round it (the candle by the left
+  page's head) without hurting readability or the tones and colours of the illustrations, which
+  read clearly today. The falloff (book.js `PAGE_FALLS`) follows the candle alone: the hearth and
+  the lantern stand metres behind the desk and light both pages alike. It scales the colour after
+  the tone curve, so hue and saturation hold. Rejected: a warm cast by the candle, and the same
+  falloff before the tone curve; both shifted the gilt initial's colours by the candle (ΔE00 1.4
+  to 2.2 at equal brightness). The gate: the farthest print, the right page's foot, never drops
+  below the weakest text in production today. Of three strengths (a 0.07, b 0.12,
+  c 0.19) the author picked c, the most atmospheric, on 2026-12-07; it passes the text-contrast
+  and colour gates like the other two.
+
 - **2026-12-06: a room all round the desk (the painted room).** The chamber was one painted,
   blurred plane; a wider or moving camera (a trailer, a portfolio cover) saw black left of the hearth
   and above it. The author approved direction B of `docs/pilot/CHAMBER_DIRECTION.md`: a real box of
@@ -42,6 +54,11 @@ bibles and the prompt builders; this log keeps the why.
   stays, though it barely shows. The principle: dark frames round the desk are welcome as long as
   the room has something there. The aim was to remove the void and the black, not the shadows;
   the play of light and shade is right.
+
+- **2026-12-06: the full-detail props stay as shipped until the trailer is recorded.** The apple,
+  goblet and vase in full detail differ from the light ones only by 1024 px textures (about 600 KB
+  after the book opens, for things under 200 px in the opening frame), and the chest is 1.16 MB.
+  The author agreed to slim them, but only after the trailer, which shows them close up.
 
 - **2026-12-04: the desk and the chamber raised to the book's level.** Up close the desk and
   its props read as a game asset (tiled red-brown wood, 512 px props, the chest cut to 12 % of its

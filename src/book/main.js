@@ -49,8 +49,10 @@
 //   hd=1                the props' full detail fetched at once and swapped in view (room.js loadPropsHD)
 //   void=1              the clear colour magenta: any pixel the room leaves uncovered shows
 //                       (prototypes/capture.mjs voids counts them over the chamber's test set)
+//   pageFall=0|a|b|c    the candle's falloff across the paper (book.js PAGE_FALLS): off (as before
+//                       it), subtle, noticeable, atmospheric (the default)
 import * as THREE from "three";
-import { createBook, thicknessFor, sideProfile, leafSwing, W, D, BT, SQUARE, HINGE } from "./book.js";
+import { createBook, thicknessFor, sideProfile, leafSwing, aimPageFall, PAGE_FALLS, W, D, BT, SQUARE, HINGE } from "./book.js";
 import { createRoom, loadProps, loadPropsHD, bakeMicroGrain, bakeDeskNoise, CANDLE } from "./room.js";
 import { createPageArtist, makeGrain, PAGE_ASPECT, PAGE_UNITS_W, PAGE_UNITS_H, TEXT_MARGINS } from "./pageArt.js";
 import { allImageSources, spreadImage, normaliseImage } from "./pages.js";
@@ -2940,6 +2942,7 @@ async function init() {
   // the room meanwhile (it does not need them)
   room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, parchmentImg: loaded.parchment, shadowSize: LOW ? 1024 : 2048, weak: LOW });
   room.base = { key: room.key.intensity, glow: room.glow.intensity };
+  aimPageFall(room.glow.position, PAGE_FALLS[Object.hasOwn(PAGE_FALLS, rp.get("pageFall")) ? rp.get("pageFall") : "c"]);
   room.deskDetail(adapt.fade); // (a weak device starts without the desk's finest detail)
   if (REVIEW && rp.get("void") === "1") scene.background = new THREE.Color(0xff00ff); // (review: see the header)
   // (no await from here until the book's first pages are drawn: a resize or a font arriving
