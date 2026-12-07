@@ -15,6 +15,11 @@ all round the desk").
 4. The trailer camera's limits are not known yet; they are settled when the trailer is made. Stage
    5 (film mode) is not built now.
 
+**At the stage 4 gate, 2026-12-07** (`docs/DECISIONS.md`): no mid-air cards, neither the quilt nor
+the bundles (§3.6); the depth they were for comes from stage 5, the film mode's depth of field,
+built next as a task of its own (§3.8). The rug stays; the box bed stays as dark as built. Dark
+frames round the desk are welcome as long as the room has something in them.
+
 Units as in the desk spec: 1 unit ≈ 27 cm; x right, z towards the reader, desk top y = 0.
 
 ## Summary (one screen)
@@ -29,7 +34,8 @@ floor) of 17 × 12.9 × 7.4 units, built from about ten quads that carry out-of-
 the style of the hearth painting. The approved hearth painting stays where it is, with its living
 fire; new painted bays join it at oak posts. Three things only real time can do are added: true
 perspective and parallax as the camera moves, the three flames (hearth, candle, lantern) breathing
-on the walls with their own rhythms, and a few soft cards hanging in mid-air between desk and wall.
+on the walls with their own rhythms, and a few soft cards hanging in mid-air between desk and wall
+(dropped at stage 4: §3.6).
 
 **What it costs.** Nothing on the critical path (±3 KB), at most 160 KB after the book opens,
 2 more draw calls, about 1,200 triangles, no post-processing, an estimated +0.2–0.3 ms on an M4 in
@@ -258,8 +264,9 @@ camera is below y = 3.4. All walls and the ceiling are single-sided, facing into
    apron, the wall above y = 2.78) use a flat texel of the atlas and are coloured by vertex colour
    alone.
 3. *The cards*, one merged geometry, one alpha material (premultiplied, no depth write, drawn
-   after the shell and before the dust): the three beam faces, the two braces, the hanging
-   bundles, the quilt rail. Soft edges come from blurring the alpha with the picture.
+   after the shell and before the dust): the three beam faces, the wall plate and the two braces,
+   their oak and soft edges drawn in code (`cardTexture`). The hanging bundles and the quilt rail
+   were planned here too and dropped at stage 4 (§3.6).
 4. The floor as today, with the rug drawn into `floorTexture`.
 
 **Joining the painting.** Seams sit inside painted oak posts at x = −2.6 and 5.8. The bake brings
@@ -277,7 +284,7 @@ One rule: the disc radius in world units grows with distance behind the book.
 |---|---|---|---|
 | Back wall, all bays | about 5 | r0, today's value (6 texels at 183 px a unit ≈ 0.033 units) | 96 px a unit (bay C stays at 183) |
 | Side walls and ceiling | 0…5 | r0 throughout (they are dark; one value keeps the bake simple) | 64 px a unit |
-| Cards at z −3.9…−3.6 | about 3 | 0.6 × r0, alpha too | 96 px a unit |
+| Cards at z −3.9…−3.6 (dropped at stage 4) | about 3 | 0.6 × r0, alpha too | 96 px a unit |
 
 Sampling uses the existing `smoothSampled` (four taps) on the full tier, plain bilinear on LOW.
 The blur is fixed: it does not shrink as the camera pulls back. At 12 units the room is softer
@@ -296,7 +303,7 @@ today). On LOW and with Save-Data they are never fetched.
 | `room_wall.webp` (re-baked, same size) | 1536×704 | 34 KB (31 KB today) | critical path, as now |
 | `room_fire.webp` | 128 | unchanged, 4 KB | as now |
 | `room_shell.webp`: bay L 518×710, bay R 307×710, upper C 806×168, side walls 826×474 each, 8 px gutters | 2048×1024 | 120 KB | after open; never on LOW or Save-Data |
-| `room_cards.webp` (alpha): not shipped. Both its pictures were left out at stage 4 (§3.6); `bake_room_cards.py` makes it (the quilt rail 232×348 at 96 px a unit, 9 KB). The beams and braces are drawn in code (`cardTexture`) | — | 0 (40 KB budget) | — |
+| `room_cards.webp` (alpha): not shipped. Both its pictures were dropped at stage 4 (§3.6); `bake_room_cards.py` makes it (the quilt rail 232×348 at 96 px a unit, 9 KB). The beams and braces are drawn in code (`cardTexture`) | — | 0 (40 KB budget) | — |
 | Rug | drawn in code | 0 | with the floor |
 
 Critical path: +3 KB at most, and `capture.mjs load` must show no change in the time to
@@ -319,7 +326,7 @@ window's night flickering.) With reduced motion all three stand still.
 
 | Light | Plan |
 |---|---|
-| **Hearth** | Unchanged in the app: at most 8 % of the tablet opening frame, redder and dimmer than the candle. Its light on the plaster falls to terracotta within 1 m (3.7 units) and to umber by 2 m, as painted. It lights bay L's right edge, the quilt, the left faces of the door frame, the undersides of beam 1 and the braces, and the floor before it |
+| **Hearth** | Unchanged in the app: at most 8 % of the tablet opening frame, redder and dimmer than the candle. Its light on the plaster falls to terracotta within 1 m (3.7 units) and to umber by 2 m, as painted. It lights bay L's right edge, the left faces of the door frame, the undersides of beam 1 and the braces, and the floor before it |
 | **Above the hearth** | New rule for wide frames: the wall above y = 1.0 is graded down in the bake, to 70 % at y = 1.0, 40 % at y = 2.0 and the room's dark by y = 3.2. The blockout shows why: a tall evenly orange wall competes with the book |
 | **Candle** | Owns the desk, as now. In the room it is only a faint, faster answer on the left wall (at most +6 % value near z = −1; measured 5–7 % peak to peak over 10 s in T8), never in bay L or its window |
 | **Lantern** | As now, plus a gold edge on the door's left jamb in bay R. Almost still |
@@ -343,13 +350,13 @@ Painted into wall panels unless marked. **(A)** needs the author's approval as a
 | Box bed in an alcove | left wall, z −3.5…2.3 | A curtained bed built into the wall: a pillow, a quilt in large plain panels, a candle on a stool by its foot (dimmed, under bay L's settle); a shawl on a hook nearer the front. The author's pick at the stage 3 gate (`room-side-left-b`), replacing the scroll racks: out of focus their rows of small scrolls read as blobs. Dark and quiet, because the candle flame stands against this wall in T4 |
 | Dresser with pewter plates and mugs | right wall, z −4.4…0.5 | The burrow's pantry corner. The plates catch the fire as a row of soft discs |
 | Beams and braces | ceiling; cards | Smoke-dark oak, a warm edge underneath near the hearth |
-| Hanging bundles (card) | from beam 1, x −3.4…−1.0, down to y = 2.3 | Dried herbs, a string of onions, one small copper pan with a single glint. **Left out at stage 4, pending the author:** hung here, they enter no test frame but as a blur 13–45 px tall at its top edge (T2, T5, T7, T8); hung lower, they would hang before the hearth's painting, its own painted herbs, and could read as a figure. The raw (`room-card-bundles`, four large shapes) and its bake stay |
-| Quilt on a wooden rail **(A)** (card) | x −4.6…−3.2, z −3.6, top at y = 0.3 | A quilt warming by the fire for bedtime. Chosen because it is flat in life, so a card cannot betray it. The one object that slides against the wall in every orbit. **Left out at stage 4, pending the author:** the fresh-context review read it as a panel set before the settle in T5 and T8 (its patchwork a grid of squares, its edge the sharpest thing behind the desk), and at the painting's own proportions (2.42 units wide for its 85 cm) it hides the settle's seat |
-| Rug **(A)** | floor, x −3.4…3.4, z −2.9…3.3 | Worn wool, dark indigo-brown with a faded border, much quieter than the runner. Shows in the app's upright frames. Built (stage 4) of a few large shapes: a field dyed in broad uneven bands, a faded border with one guard line, the ghost of a lozenge, worn paler where feet go, fringed short ends; the hearth rug lies over its far edge |
+| Hanging bundles (card) | from beam 1, x −3.4…−1.0, down to y = 2.3 | Dried herbs, a string of onions, one small copper pan with a single glint. **Dropped at the stage 4 gate (the author):** hung here, they entered no test frame but as a blur 13–45 px tall at its top edge (T2, T5, T7, T8); hung lower, they would hang before the hearth's painting, its own painted herbs, and could read as a figure. The depth they were for comes from stage 5. The raw (`room-card-bundles`, four large shapes) and the prompt stay in `prototypes/` |
+| Quilt on a wooden rail **(A)** (card) | x −4.6…−3.2, z −3.6, top at y = 0.3 | A quilt warming by the fire for bedtime. Chosen because it is flat in life, so a card cannot betray it. The one object that slides against the wall in every orbit. **Dropped at the stage 4 gate (the author):** the fresh-context review read it as a chequered panel set before the settle in T5 and T8 (its patchwork a grid of squares, its edge the sharpest thing behind the desk), and at the painting's own proportions (2.42 units wide for its 85 cm) it hid the settle's seat. The depth it was for comes from stage 5. Its bake (`bake_room_cards.py`) and prompt stay in `prototypes/` |
+| Rug **(A)** | floor, x −3.4…3.4, z −2.9…3.3 | Worn wool, dark indigo-brown with a faded border, much quieter than the runner. Shows in the app's upright frames. Built (stage 4) of a few large shapes: a field dyed in broad uneven bands, a faded border with one guard line, the ghost of a lozenge, worn paler where feet go, fringed short ends; the hearth rug lies over its far edge. Kept at the gate, though it barely shows: the floor under and before the desk is dark by design |
 
-Left out on purpose: a chair (it would stand where the camera is), a second candle, anything
-alive, anything hanging that could read as a figure (the cloak stays where the author approved it),
-tools with blades, antlers, trophies.
+Left out on purpose: anything in mid-air between desk and wall (stage 4), a chair (it would stand
+where the camera is), a second candle, anything alive, anything hanging that could read as a figure
+(the cloak stays where the author approved it), tools with blades, antlers, trophies.
 
 ### 3.7 Prompts
 
@@ -487,11 +494,11 @@ Each stage ends with `validate:stories`, `check:pages`, `build`, the test set of
 | **1. No black anywhere** | The shell with vertex-colour light (§3.5 evaluated per vertex, live flicker included), single-sided, ceiling group hidden above y = 3.4; floor apron; `room_wall.webp` re-baked without its edge falloff; the upper part of bay C baked from the existing raw as a small texture of its own (806×168, graded as in §3.5); beams and braces as cards with a drawn oak texture | about 15 KB after open, ±3 KB critical | T1–T6 and A1–A6 before and after. This stage alone answers the complaint |
 | **2. Bay L** | `room-bay-left` generated, reviewed in a fresh context against §5, approved, baked, graded to the centre; the atlas and its fade-in | about 35 KB | the painting, first variant |
 | **3. The rest of the walls** | `room-bay-right`, `room-side-left`, `room-side-right`, one at a time | about 85 KB | each painting in T3, T4, T6 |
-| **4. Mid-air** | Hanging bundles and the quilt rail as cards; the rug in the floor texture | 40 KB | each as a before/after pair; drop any that reads as a cut-out |
-| **5. Film mode (optional)** | Dev-only `film=1`: a depth-of-field pass for trailer captures, focus on the book. Never in a build | 0 shipped | only if question 2 asks for it |
+| **4. Mid-air** (done) | Built: the rug, drawn into the floor texture. The hanging bundles and the quilt rail were made as cards, judged as before/after pairs and dropped at the gate (§3.6): no mid-air cards | 0 (the rug is code in `room.js`) | passed 2026-12-07: the rug stays, no cards |
+| **5. Film mode** (next) | Dev-only `film=1`: a depth-of-field pass for trailer captures, focus on the book; it gives the depth the mid-air cards were for. Never in a build | 0 shipped | the author asked for it at the stage 4 gate, as a task of its own |
 
 Scaling down: LOW and Save-Data stop after stage 1's geometry and never fetch a room texture; LOW
-also samples bilinearly. If a full-tier device runs long, the order of giving up is: cards off, then
+also samples bilinearly. If a full-tier device runs long, the order of giving up is: the beams' cards off, then
 bilinear sampling on the shell, then the desk detail steps the author already approved.
 
 ### 3.9 GPU cost (estimates, to be measured in stage 1)
@@ -513,7 +520,8 @@ bilinear sampling on the shell, then the desk detail steps the author already ap
 2. **The room competes.** More lit wall means more orange. The falloff above y = 1.0 and the
    brightness order in §3.5 are gates, checked with a colour picker.
 3. **Cards read as cut-outs** (rejected once for the illustrations). They are few, flat by nature,
-   dark on dark, soft-edged, and each has its own gate; the room is complete without them.
+   dark on dark, soft-edged, and each has its own gate; the room is complete without them. (At
+   stage 4 the quilt did read as one, and both mid-air cards went.)
 4. **The window.** One cool shape in a warm frame pulls the eye. It is dim, small and above the
    candle, and it is question 1.
 5. **Sharp against soft.** The desk's far edge and props are sharp against a soft room, as now.
@@ -554,8 +562,9 @@ Frames: T1–T10 and A1–A6, full tier, plus T1 and A1 on `tier=low`.
 9. The window covers at most 1.5 % of T1, no pixel of it is brighter than `#1e2740` outside the
    crescent and the stars, the crescent's brightest pixel is below the lantern's and the lit
    plaster's, and it is the only region of the room with more blue than red.
-10. In an orbit from T3 to T4 the quilt rail and the hanging bundles shift against the wall behind
-    them, and no card shows a hard edge or turns visibly flat.
+10. In an orbit from T3 to T4 no card (the beams, the wall plate, the braces) shows a hard edge or
+    turns visibly flat. (It also asked the quilt rail and the hanging bundles to shift against the
+    wall behind them; both were dropped at stage 4.)
 11. The tablet upright and phone upright openings (A4, A5) show no ceiling, beam or hanging thing.
 12. Critical-path bytes within +3 KB of today, time to `book-ready` unchanged (`capture.mjs load`,
     5 runs, within noise); after-open bytes for the room at most 160 KB; `tier=low` and Save-Data

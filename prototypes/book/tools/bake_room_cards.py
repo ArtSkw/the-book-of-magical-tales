@@ -4,12 +4,13 @@ are (a disc in linear light, 0.6 of the walls' radius: it stands nearer the book
 texels a unit at its size in the room, graded to it (its darks never under the room's firelit air)
 and packed into one atlas with alpha, room_cards.webp.
 
-Not in the room: the quilt and the bundles under beam 1 (room-card-bundles.txt) were both left out
-at stage 4, pending the author (§3.6: the quilt read as a panel before the settle; the bundles, hung
-down to y = 2.3, enter no test frame but as a blur 13 to 45 px tall at its top edge). This makes the
-quilt's card again if the author wants it tried. (Stage 4 drew it into the free right part of the
-cards' texture, chamberRoom.js cardTexture, so that it cost no draw of its own; that code went out
-with it.)
+Not in the room: the author dropped the quilt and the bundles under beam 1 (room-card-bundles.txt)
+at the stage 4 gate (docs/DECISIONS.md, 2026-12-07; §3.6: the quilt read as a panel before the
+settle; the bundles, hung down to y = 2.3, entered no test frame but as a blur 13 to 45 px tall at
+its top edge). No mid-air cards: the depth they were for comes from the film mode's depth of field
+(§3.8, stage 5). This stays to make the quilt's card again if it is ever tried. (Stage 4 drew it
+into the free right part of the cards' texture, chamberRoom.js cardTexture, so that it cost no draw
+of its own; that code went out with it.)
 
 Usage: python3 bake_room_cards.py <out.webp> [quality]   (prints each picture's slot and size)
 """
