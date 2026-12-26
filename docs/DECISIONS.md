@@ -4,6 +4,25 @@ Directions the author approved or rejected, with the reason, so no session
 re-opens them. Newest first. The rules that follow from them live in the
 bibles and the prompt builders; this log keeps the why.
 
+- **2026-12-26: the 3D layer goes the way of "made, not modelled", with living gold on the cover.** The
+  author asked for the room's models and the book to reach AAA medieval game quality while keeping
+  their charm, without a significant loss of smoothness. Of three target pictures (A: the same things,
+  sculpted; B: every piece built as its real counterpart was made, Kraków about 1500 to 1550; C: one
+  flame, every surface answers) the author took the recommendation: B, plus C's gold on the cover, so
+  the tooling catches the candle as the opening camera moves. B because it changes what is seen while
+  reading (fittings, page edges, ribbons, the runner's hem). The pictures are goals, not designs to
+  copy: the cover's ornament and the book's size stay, and the fittings are smaller and quieter inside
+  the open book than outside it. Unchanged: page brightness and colours, no post-processing, the
+  painted out-of-focus room. The gate: frame time within 10 % of the start, nothing more to download
+  before the book opens. The look is judged in the real scene before it spreads to the other props. Built first behind a
+  review switch: binding, cover, spine, ribbons, runner, inkwell, candle, vase, pot, goblet, apple,
+  chest. Measured on the author's Mac, finished, against a control page: reading 3 to 6 % more work per
+  frame, the opening the same, 0.2 MB less before the book opens, the whole app 1.9 MB lighter. The author then decided: it becomes
+  the default; the clasp stays fastened on the closed book and lets go as the cover lifts; the letter,
+  seal, stamp, wax stick, key, lavender and quill are remade to the same standard before the release.
+  They are then the only version: a model that comes late takes its place when it comes, and one that
+  does not come leaves its place empty, with no shadow.
+
 - **2026-12-26: a missing texture never keeps the book shut.** One texture refused by the server left
   the loader up for good. The book now opens with a plain stand-in in that texture's average colour,
   after one more try; a request that hangs is given up after 10 s without a byte. The author approved
@@ -65,6 +84,7 @@ bibles and the prompt builders; this log keeps the why.
   goblet and vase in full detail differ from the light ones only by 1024 px textures (about 600 KB
   after the book opens, for things under 200 px in the opening frame), and the chest is 1.16 MB.
   The author agreed to slim them, but only after the trailer, which shows them close up.
+  Superseded 2026-12-26: the made props replace them.
 
 - **2026-12-04: the desk and the chamber raised to the book's level.** Up close the desk and
   its props read as a game asset (tiled red-brown wood, 512 px props, the chest cut to 12 % of its

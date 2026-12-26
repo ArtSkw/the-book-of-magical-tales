@@ -92,8 +92,9 @@ function motifPath(g, kind, cx, cy, s) {
 }
 
 // Colour (with the cut end in alpha) and roughness/metalness maps for one ribbon. The map spans
-// MAPLEN from the end; the rest of the ribbon samples its top row (clamped).
-function ribbonMaps(color, motif, seed) {
+// MAPLEN from the end; the rest of the ribbon samples its top row (clamped). seed: its threads,
+// lie: how it lies (its own number in the binding, see createRibbons), for the frayed end.
+function ribbonMaps(color, motif, seed, lie) {
   const w = 96;
   const h = 640;
   const mk = () => {
@@ -186,6 +187,7 @@ function ribbonMaps(color, motif, seed) {
     g.quadraticCurveTo(x + side * len * 0.3, yEdge + len * 0.3, x + side * len * 0.15 + (rnd() - 0.5) * 3, yEdge + len * 0.7);
     g.stroke();
   }
+  satin(g, r, w, h, color, lie);
   const make = (c, srgb) => {
     const t = new THREE.CanvasTexture(c);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -195,6 +197,67 @@ function ribbonMaps(color, motif, seed) {
     return t;
   };
   return { map: make(cc, true), orm: make(cr, false) };
+}
+
+// The loose end's weave, over the dye (g: colour, r: roughness): picks across the ribbon, a sheen
+// along the warp, both selvedges wound with doubled threads, and the cut end frayed. It starts at
+// row HELD: the run inside the book samples the top row, and stays matte.
+const HELD = 32;
+function satin(g, r, w, h, color, lie) {
+  const long = h - HELD;
+  r.fillStyle = "rgba(255,73,0,.26)";
+  r.fillRect(0, HELD, w, long);
+  r.fillStyle = "rgba(255,50,0,.25)";
+  for (let x = 1; x < w; x += 7) r.fillRect(x, HELD, 2, long);
+  g.save();
+  g.globalCompositeOperation = "source-atop"; // (the cut stays cut)
+  for (let y = HELD; y < h; y += 5) {
+    g.fillStyle = "rgba(34,12,4,.16)";
+    g.fillRect(0, y, w, 1.5);
+    g.fillStyle = "rgba(255,215,154,.09)";
+    g.fillRect(0, y + 2, w, 1);
+  }
+  const dye = new THREE.Color(color);
+  const tint = (k) => dye.clone().multiplyScalar(k).getStyle();
+  const light = tint(1.43);
+  const dark = tint(0.7);
+  for (const edge of [0, w]) {
+    r.fillStyle = "rgb(255,154,0)";
+    r.fillRect(edge ? edge - 10 : 0, HELD, 10, long);
+    g.save();
+    g.translate(edge, 0);
+    g.scale(edge ? -1 : 1, 1);
+    [0.52, 1.09, 1.28, 0.77, 0.94, 1.14, 1.02, 0.68, 1.21, 0.98].forEach((tone, x) => {
+      g.fillStyle = tint(tone);
+      g.fillRect(x, HELD, 1, long);
+    });
+    // each pick turns round the outer warp threads
+    g.lineWidth = 1.4;
+    g.strokeStyle = light;
+    g.fillStyle = dark;
+    for (let y = HELD + 1; y < h; y += 5) {
+      g.beginPath();
+      g.moveTo(6, y);
+      g.quadraticCurveTo(0, y + 0.6, 1, y + 3);
+      g.stroke();
+      g.fillRect(1, y + 3, 5, 1.2);
+    }
+    g.restore();
+  }
+  g.restore();
+  // threads loose from the swallow-tail's two edges
+  g.lineCap = "round";
+  for (let x = 4; x < w - 1; x += 4.5 + 2 * Math.cos(x + lie)) {
+    const t = Math.sin(x * 5.7 + lie);
+    const y = h - 75 * (1 - Math.abs(x / (w / 2) - 1));
+    const length = 6 + 18 * Math.sin(x * 1.1 + lie) ** 4;
+    g.strokeStyle = tint(1.34 + 0.67 * Math.cos(x));
+    g.lineWidth = 2.9 + 1.15 * t;
+    g.beginPath();
+    g.moveTo(x, y - 4);
+    g.quadraticCurveTo(x + t * 6, y + length * 0.55, x + t * 4, y + length);
+    g.stroke();
+  }
 }
 
 // Taffeta weave: fine ribs across the ribbon over faint warp lines, as a tiling normal map.
@@ -282,6 +345,51 @@ function silkMaterial(tale, maps, weave) {
   return m;
 }
 
+// The registers leave the leaves between different gatherings: their loose ends (P from sample B0 on)
+// fan out before they bend round the board, and spread a little further on the desk. lane: where the
+// ribbon ends up; open: 0 the book shut .. 1 open.
+function fanOut(P, lane, open) {
+  const lip = B0 + SEG.B + SEG.C;
+  const foot = lip + SEG.D;
+  const start = P[B0].x;
+  const across = lane * 0.61 + 0.037 * (1 - open);
+  const end = P[M - 1].x * 0.83;
+  for (let i = B0 + 1; i <= foot; i++) P[i].x = THREE.MathUtils.lerp(start, across, THREE.MathUtils.smoothstep(i, B0, lip));
+  const outer = Math.abs(lane) / 0.075;
+  for (let i = foot + 1; i < M; i++) {
+    const t = (i - foot) / SEG.E;
+    P[i].x = THREE.MathUtils.lerp(across, end, t * t * (2.68 - 1.68 * t));
+    P[i].z += t * (0.011 * outer + (lane < 0 ? 0.012 * (1 - outer) : 0));
+  }
+}
+
+// The loose end's cross-sections (pa: the vertices): across the rounded edge the weft runs parallel to
+// the board; on the desk it follows the free end again, with a loose fold in the silk.
+function drape(P, pa, seed, board, desk) {
+  const lip = B0 + SEG.B + SEG.C;
+  const foot = lip + SEG.D;
+  const ss = THREE.MathUtils.smoothstep;
+  for (let i = B0 + 1; i < M; i++) {
+    const p = P[i];
+    const next = P[Math.min(i + 1, M - 1)];
+    const enter = ss(i - B0, 0, SEG.B);
+    const tail = ss(i - foot, 0, 6);
+    const roll = Math.sin(Math.PI * clamp01((i - lip) / SEG.D));
+    const bend = 0.00135 * Math.sin((i - foot) * 0.35 + seed);
+    const angle = tail * Math.atan2(next.x - P[i - 1].x, next.z - P[i - 1].z);
+    for (let c = 0; c < NC; c++) {
+      const k = 3 * (NC * i + c);
+      const side = (c / (NC - 1)) * 2 - 1;
+      const hem = 0.00062 * side * side - 0.00081 * side ** 10;
+      const offset = side * RW * 0.5;
+      const crown = (0.0015 + bend * side + hem) * (1 - roll);
+      pa[k] = mix(pa[k], p.x - offset * Math.cos(angle), enter);
+      pa[k + 1] = Math.max(i <= lip ? board : desk, mix(pa[k + 1], p.y + crown, enter));
+      pa[k + 2] = mix(pa[k + 2], p.z + offset * Math.sin(angle) + roll * (0.0012 + hem + side * bend * 0.43), enter);
+    }
+  }
+}
+
 // ---------- assembly ----------
 export function createRibbons({ tales, book }) {
   const group = new THREE.Group();
@@ -299,7 +407,8 @@ export function createRibbons({ tales, book }) {
   for (let i = 0; i < M - 1; i++) shadowIndex.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
 
   const ribbons = tales.map((tale, i) => {
-    const maps = ribbonMaps(tale.ribbon.color, tale.ribbon.motif, i + 1);
+    const lie = i * 1.7 + 0.4;
+    const maps = ribbonMaps(tale.ribbon.color, tale.ribbon.motif, i + 1, lie);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(M * PER * 3), 3));
     geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(M * PER * 2), 2));
@@ -326,7 +435,7 @@ export function createRibbons({ tales, book }) {
     group.add(shadow, mesh);
     // lane: where the ribbon ends up on the desk, in binding order from left to right
     const lane = (i - (n - 1) / 2) * 0.05;
-    return { tale, mesh, mat, geo, shadow, lane, seed: i * 1.7 + 0.4, pick: [], tug: 0, hover: 0, s: 0, gut: 0, side: 1, rankL: 0, rankR: 0 };
+    return { tale, mesh, mat, geo, shadow, lane, seed: lie, pick: [], tug: 0, hover: 0, s: 0, gut: 0, side: 1, rankL: 0, rankR: 0 };
   });
 
   // scratch
@@ -508,6 +617,8 @@ export function createRibbons({ tales, book }) {
     // arc length from the cut end
     arc[M - 1] = 0;
     for (let k = M - 2; k >= 0; k--) arc[k] = arc[k + 1] + P[k].distanceTo(P[k + 1]);
+    // (after the arc lengths: the threads keep their place on the silk as its loose end moves)
+    fanOut(P, r.lane, open);
 
     // frames: parallel transport of the face normal along the path (no twist), starting where the
     // ribbon lies flat along the fold: on to the tail, and back up over the head into the joint
@@ -597,6 +708,7 @@ export function createRibbons({ tales, book }) {
       }
       if (k >= B0) pick.push(p.clone());
     }
+    drape(P, pa, r.seed, yBoard, yDesk);
     r.geo.attributes.position.needsUpdate = true;
     r.geo.attributes.uv.needsUpdate = true;
     r.geo.attributes.color.needsUpdate = true;
