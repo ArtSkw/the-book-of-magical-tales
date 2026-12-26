@@ -290,11 +290,10 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(24, 1, 0.05, 60);
 
 // ---------------------------------------------------------------- loading
-function loadImage(src, priority = "auto") {
+function loadImage(src) {
   return new Promise((resolve) => {
     const img = new Image();
     img.decoding = "async";
-    img.fetchPriority = priority;
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
@@ -327,8 +326,9 @@ function artJob(src) {
 function startArt(j, urgent) {
   j.started = true;
   art.active++;
-  // a retry asks past any cached failure
-  loadImage(asset(j.src) + (j.tries ? `?retry=${j.tries}` : ""), urgent ? "high" : "low").then(async (img) => {
+  // a retry asks past any cached failure; one that stalls fails like the rest (fetchBlob)
+  const got = fetchBlob(asset(j.src), j.tries ? "reload" : "default", urgent ? "high" : "low").then(decodeImage);
+  got.catch(() => null).then(async (img) => {
     // decoded before any page draws it, so drawing a page never stalls on it
     if (img) await img.decode?.().catch(() => {});
     art.active--;
@@ -431,20 +431,78 @@ const bitmapsWork = (async () => {
   }
 })();
 const bitmapSources = new Map(); // a texture source decoded as a bitmap -> its URL
-const decodeBitmap = async (url) => {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${r.status} ${url}`);
-  return createImageBitmap(await r.blob(), BITMAP);
+// The book never stays shut over one file. A texture refused, cut short or stalled is asked for once
+// more, past the cache; then it is given up (it rejects) and loadAll puts a stand-in in its place.
+// (An illustration has its own retries and placeholder, see ART_RETRY.)
+// Stalled: no byte of any texture or picture has come for STALL ms, so a slow line, where they queue
+// behind each other, is not taken for a dead one.
+const STALL = 10000;
+let heard = 0; // when one of them was last asked for, or a byte of one came
+async function fetchBlob(url, cache, priority = "auto") {
+  const quit = new AbortController();
+  heard = performance.now();
+  const watch = setInterval(() => performance.now() - heard > STALL && quit.abort(new Error(`stalled ${url}`)), 500);
+  try {
+    const r = await fetch(url, { cache, priority, signal: quit.signal });
+    if (!r.ok) throw new Error(`${r.status} ${url}`);
+    const parts = [];
+    const reader = r.body.getReader();
+    for (let c = await reader.read(); !c.done; c = await reader.read()) {
+      heard = performance.now();
+      parts.push(c.value);
+    }
+    return new Blob(parts, { type: r.headers.get("content-type") || "" });
+  } finally {
+    clearInterval(watch);
+  }
+}
+const fetchDecoded = (url, decode) =>
+  fetchBlob(url, "default")
+    .then(decode)
+    .catch(() => new Promise((r) => setTimeout(r, 600)).then(() => fetchBlob(url, "reload")).then(decode));
+// The stand-ins: each texture's average colour (a normal map: flat), one pixel unless the scene
+// measures by its size (the cover's three maps share one canvas; the runner's weave repeats by its
+// shape). The feather's is clear: its vane is cut out by the texture, so only the quill's shaft shows.
+const FLAT = "#8080ff";
+const STAND_IN = {
+  boardin_diff: ["#4a2d1e"], boardin_orm: ["#fdaa01"],
+  brass_col: ["#c5974f"], brass_rough: ["#292929"],
+  cover_diff: ["#5b3b24", 1024, 1436], cover_nor: [FLAT, 1024, 1436], cover_orm: ["#fc9a37", 1024, 1436],
+  desk_diff: ["#532f15"],
+  feather: ["#0000", 256, 1113],
+  leather_diff: ["#512d10"], leather_rough: ["#a9a9a9"],
+  parchment: ["#eadcbe"],
+  runner_diff: ["#78422f", 1024, 768],
+  spine_diff: ["#422a17"], spine_orm: ["#fe9926"],
 };
-const texLoader = new THREE.TextureLoader();
+function standIn(name) {
+  console.warn(`[book] ${name} did not load; a plain stand-in takes its place`);
+  const [colour, w = 1, h = 1] = STAND_IN[name] || [FLAT];
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d");
+  g.fillStyle = colour;
+  g.fillRect(0, 0, w, h);
+  return c;
+}
+const decodeBitmap = (url) => fetchDecoded(url, (blob) => createImageBitmap(blob, BITMAP));
+// (the illustrations, and the textures where there are no usable bitmaps: the bytes as an <img>)
+async function decodeImage(blob) {
+  const url = URL.createObjectURL(blob);
+  const img = await loadImage(url);
+  URL.revokeObjectURL(url);
+  if (!img) throw new Error("not an image");
+  return img;
+}
 async function loadTex(p, srgb = true) {
-  let t;
-  if (await bitmapsWork) {
-    t = new THREE.Texture(await decodeBitmap(asset(p)));
+  const bitmaps = await bitmapsWork;
+  const t = new THREE.Texture(await (bitmaps ? decodeBitmap(asset(p)) : fetchDecoded(asset(p), decodeImage)));
+  if (bitmaps) {
     t.flipY = false; // flipped as it was decoded
-    t.needsUpdate = true;
     bitmapSources.set(t.source, asset(p));
-  } else t = await texLoader.loadAsync(asset(p));
+  }
+  t.needsUpdate = true;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -483,11 +541,13 @@ function reviveBitmaps() {
 }
 
 // Canvas text needs the web font to be *usable by canvas*, which Safari can report late.
-// Load every face, then confirm by measuring against the fallback; give up after ~4 s.
+// Load every face (a face that hangs is not waited for past STALL: the pages are drawn again when it
+// comes), then confirm by measuring against the fallback; give up after ~4 s.
 const FACES = ["400 40px", "500 40px", "600 40px", "italic 400 40px", "italic 500 40px", "italic 600 40px"];
 async function fontsUsable() {
   const sample = "Wieczór stawał się chłodniejszy ąęłńóśźż";
-  await Promise.all(FACES.map((f) => document.fonts.load(`${f} "EB Garamond"`, sample))).catch(() => null);
+  const faces = Promise.all(FACES.map((f) => document.fonts.load(`${f} "EB Garamond"`, sample))).catch(() => null);
+  await Promise.race([faces, new Promise((r) => setTimeout(r, STALL))]);
   const g = document.createElement("canvas").getContext("2d");
   const usable = () =>
     FACES.every((f) => {
@@ -508,24 +568,22 @@ const COVER_ART = ["cover_diff", "cover_nor", "cover_orm"];
 // An image drawn into a canvas (the parchment under every page, the cover art the title is set
 // on): decoded off the main thread as an ImageBitmap where there is one (drawImage of an <img>
 // decodes it there and then: ~600 ms for these four with the CPU slowed 6x, 25 ms as bitmaps).
-async function loadDrawable(name) {
-  const url = asset(T + name + ".webp");
-  if (typeof createImageBitmap === "function") {
-    try {
-      const r = await fetch(url);
-      if (r.ok) return await createImageBitmap(await r.blob());
-    } catch {
-      // fall back to an <img>
-    }
-  }
-  return loadImage(url);
-}
+// Its stand-in if it cannot be had.
+const loadDrawable = (name) =>
+  fetchDecoded(asset(T + name + ".webp"), (blob) =>
+    typeof createImageBitmap === "function" ? createImageBitmap(blob).catch(() => decodeImage(blob)) : decodeImage(blob)
+  ).catch(() => standIn(name));
 const loadCoverArt = () => Promise.all(COVER_ART.map(loadDrawable)).then(([map, normal, orm]) => ({ map, normal, orm }));
 const closeArt = (a) => Object.values(a).forEach((x) => x?.close?.());
 async function loadAll() {
   const fontsReady = fontsUsable();
   const firstArt = wantArt(criticalArt(), true); // the rest streams in once the veil lifts
-  const tx = (name, srgb = true) => loadTex(T + name + ".webp", srgb);
+  const tx = (name, srgb = true) =>
+    loadTex(T + name + ".webp", srgb).catch(() => {
+      const t = new THREE.CanvasTexture(standIn(name));
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    });
   // the desk's scan (its roughness comes from its grain, room.js), and its micro-grain baked from
   // it as soon as it is in, while the rest still loads
   const desk = Promise.all([tx("desk_diff"), tx("desk_nor", false)]);
@@ -542,7 +600,7 @@ async function loadAll() {
       tx("spine_diff"), tx("spine_nor", false), tx("spine_orm", false),
       tx("brass_col"), tx("brass_rough", false),
       tx("parchment_nor", false), tx("weave_nor", false), tx("runner_diff"), tx("feather"),
-      CHAMBER_ART ? tx("room_wall").catch(() => null) : null,
+      CHAMBER_ART ? loadTex(T + "room_wall.webp").catch(() => null) : null, // (without it room.js draws the wall)
     ]),
     Promise.all([loadDrawable("parchment"), loadCoverArt()]),
   ]);
@@ -1722,7 +1780,7 @@ function retitleCover(lang) {
       loadCoverArt().then((art) =>
         idle(
           () => {
-            if (job === coverJob && art.map && art.normal && art.orm) book.makeCover(ui[lang].bookTitle, ui[lang].bookSubtitle, art);
+            if (job === coverJob) book.makeCover(ui[lang].bookTitle, ui[lang].bookSubtitle, art);
             closeArt(art);
           },
           { timeout: 1500 }

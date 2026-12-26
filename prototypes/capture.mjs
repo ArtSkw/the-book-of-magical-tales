@@ -23,6 +23,12 @@
 //       and its magenta pixels counted with void=1 (the clear colour magenta: the room left a hole).
 //       ids: e.g. T1,T3,A4 or T,A,orbit. VOID=0 renders plain frames (before/after pairs); EXTRA=
 //       'lang=pl&tier=low' is set on every query. Prints one line a frame and a total.
+//   node prototypes/capture.mjs blocked <base-url> [out-dir] [ids=all]
+//       the book must open whatever happens to a texture: every one of the desk's and the book's
+//       textures refused in turn (its name), then all of them (all), one never answered (hang),
+//       the pictures never answered (picture) and the fonts never answered (font). ids: e.g. desk_diff,hang. A frame of each is
+//       saved when out-dir is given ("-" = none). Exits 1 if the loader stayed up in any,
+//       or if a file was never asked for (nothing was tested).
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
@@ -301,9 +307,65 @@ async function voids(base, out, ids = "") {
   console.log(`total ${total} magenta px in ${set.length} frames`);
 }
 
+const TEXTURES = new URL("../public/assets/book3d/textures/", import.meta.url);
+async function blocked(base, out, ids = "") {
+  const files = readdirSync(TEXTURES).filter((f) => f.endsWith(".webp")).map((f) => f.slice(0, -5));
+  const cases = [
+    ...files.map((f) => [f, (url) => url.includes(`/textures/${f}.webp`), "refuse"]),
+    ["all", (url) => url.includes("/book3d/textures/"), "refuse"],
+    ["hang", (url) => url.includes("/textures/desk_diff.webp"), "hang"],
+    ["picture", (url) => url.includes("/assets/illustrations/"), "hang"],
+    ["font", (url) => url.includes(".woff2"), "hang"],
+  ].filter(([id]) => !ids || ids === "all" || ids.split(",").includes(id));
+  if (!cases.length) {
+    console.error(`no case matches "${ids}"`);
+    process.exit(1);
+  }
+  let stuck = 0;
+  // three at a time; the ones left hanging mostly wait, so they run beside them
+  const one = async ([id, hit, how]) => {
+    const { chrome, page } = await sizedPage(1366, 1024, 1);
+    try {
+      const errors = [];
+      let hits = 0;
+      page.on(({ method, params }) => {
+        if (method === "Runtime.exceptionThrown") errors.push(params.exceptionDetails.exception?.description?.split("\n")[0] || params.exceptionDetails.text);
+        if (method !== "Fetch.requestPaused") return;
+        const { requestId, request } = params;
+        if (!hit(request.url)) page.send("Fetch.continueRequest", { requestId }).catch(() => {}); // (the page may have dropped it)
+        else if ((hits++, how === "refuse")) page.send("Fetch.fulfillRequest", { requestId, responseCode: 503 }).catch(() => {});
+        // (hang: never answered)
+      });
+      await page.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+      const t0 = Date.now();
+      await page.send("Page.navigate", { url: `${base}?tale=dragon-bridge&spread=3&lang=pl&still=1&t=3&tier=high&dpr=2` });
+      const ok = await waitFor(page, "document.getElementById('veil')?.hidden === true", how === "hang" ? 45000 : 15000);
+      const s = ((Date.now() - t0) / 1000).toFixed(1);
+      if (!ok || !hits) stuck++;
+      console.log(`${id.padEnd(15)} ${ok ? `opened in ${s} s` : `STUCK on the loader after ${s} s`}, ${hits} request(s) ${how === "hang" ? "left hanging" : "refused"}${errors.length ? `; uncaught: ${errors.join(" | ")}` : ""}`);
+      if (out && out !== "-") {
+        await sleep(ok ? 1500 : 0);
+        const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+        writeFileSync(join(out, `${id}.png`), Buffer.from(data, "base64"));
+      }
+      await page.close();
+    } finally {
+      await chrome.close();
+    }
+  };
+  const refused = cases.filter((c) => c[2] === "refuse");
+  const lane = async () => {
+    while (refused.length) await one(refused.shift());
+  };
+  await Promise.all([lane(), lane(), lane(), ...cases.filter((c) => c[2] === "hang").map(one)]);
+  console.log(stuck ? `${stuck} of ${cases.length} STUCK or not tested` : `all ${cases.length} opened`);
+  if (stuck) process.exitCode = 1;
+}
+
 const [mode, ...args] = process.argv.slice(2);
 if (mode === "shots") await shots(args[0], args[1], args.slice(2));
 else if (mode === "load") await load(args[0], Number(args[1] || 5));
 else if (mode === "perf") await perf(args[0], Number(args[1] || 8));
 else if (mode === "voids") await voids(args[0], args[1], args[2]);
-else console.log("usage: capture.mjs shots|load|perf|voids ... (see the header)");
+else if (mode === "blocked") await blocked(args[0], args[1], args[2]);
+else console.log("usage: capture.mjs shots|load|perf|voids|blocked ... (see the header)");
