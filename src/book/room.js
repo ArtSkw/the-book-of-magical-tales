@@ -440,6 +440,24 @@ function madeCandle({ group: built, halo, core }, obj, env) {
   g.add(obj);
   return g;
 }
+// look=made: a small thing on the desk takes its built one's place, in the same frame (the buds
+// fallen from the lavender stay)
+function madeSmall(built, obj, env) {
+  const casts = built.children.some((c) => c.castShadow);
+  for (const c of built.children) c.visible = Boolean(c.userData.stays);
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = casts;
+    o.receiveShadow = true;
+    o.material.envMapIntensity = 1.1;
+  });
+  mirrorRoom(obj, env);
+  built.updateMatrix();
+  const g = new THREE.Group();
+  built.matrix.decompose(g.position, g.quaternion, g.scale);
+  g.add(obj);
+  return g;
+}
 const smoothstep01 = (t) => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
@@ -2906,7 +2924,9 @@ const PROPS = ["apple", "goblet", "brass_pot", "brass_vase", "chest"];
 const gltfLoader = () => import("three/examples/jsm/loaders/GLTFLoader.js").then(({ GLTFLoader }) => new GLTFLoader());
 // look=made (review, main.js): the props made in Blender (prototypes/book/blender/props), the candle
 // among them; one file each, so no second wave
-const MADE_PROPS = ["chest", "goblet", "apple", "brass_vase", "brass_pot", "candle"];
+// (each of these is modelled in the frame of the built group it stands in for)
+const MADE_SMALL = ["letter", "sealing", "key", "quill", "lavender"];
+const MADE_PROPS = ["chest", "goblet", "apple", "brass_vase", "brass_pot", "candle", ...MADE_SMALL];
 export function loadMadeProps(base) {
   const loader = Promise.all([gltfLoader(), import("three/examples/jsm/libs/meshopt_decoder.module.js")]).then(([l, { MeshoptDecoder }]) => l.setMeshoptDecoder(MeshoptDecoder));
   const load = async (name) => {
@@ -2914,7 +2934,12 @@ export function loadMadeProps(base) {
     scene.userData.made = true;
     return scene;
   };
-  return Object.fromEntries(MADE_PROPS.map((name) => [name, load(name).catch((e) => (console.error(`[book] made ${name}`, e), null))]));
+  const get = (name) => load(name).catch((e) => (console.error(`[book] made ${name}`, e), null));
+  const props = Object.fromEntries(MADE_PROPS.map((name) => [name, get(name)]));
+  // the vase brings its lavender (placeProp)
+  const bunch = get("lavender_vase");
+  props.brass_vase = props.brass_vase.then(async (vase) => (vase && (vase.userData.bunch = await bunch), vase));
+  return props;
 }
 export function loadProps(base) {
   const loader = gltfLoader();
@@ -3115,7 +3140,7 @@ function placeProp(name, obj, env, deskShadows) {
   else if (name === "brass_vase") {
     shade({ near: 0.012, far: 0.018 });
     const { x, z } = obj.position;
-    const bunch = makeLavender({ stems: 30, len: 0.55, seed: 44, lying: false, spread: 0.62, droop: 0.5 });
+    const bunch = (import.meta.env.DEV && obj.userData.bunch) || makeLavender({ stems: 30, len: 0.55, seed: 44, lying: false, spread: 0.62, droop: 0.5 });
     bunch.position.set(x, 0.36 - 0.55 * 0.42 + 0.02, z);
     shadows(bunch, false);
     out.push(bunch, fallenBuds(10, x, z, 0.12, 52, 0.05));
@@ -3230,6 +3255,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   // dried lavender along the left edge of the book, heads towards the candle
   const lavender = makeLavender({ len: 0.46, spread: 0.48, bent: [6, 23] });
   lavender.add(fallenBuds(12, 0.37, 0, 0.1, 61, 0.045, 0.0032)); // (its heads lie on the runner)
+  if (import.meta.env.DEV) lavender.children.at(-1).userData.stays = true;
   lavender.position.set(-1.2, 0, 0.62);
   lavender.rotation.y = Math.PI / 2 + 0.12;
   scene.add(lavender);
@@ -3322,6 +3348,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   };
   // a prop that came after the room was built: the objects to compile and add (null: none)
   room.place = (name, obj) => {
+    if (import.meta.env.DEV && MADE_SMALL.includes(name)) return obj && [madeSmall({ letter, sealing, key: key3, quill, lavender }[name], obj, room.propEnv)];
     if (import.meta.env.DEV && name === "candle") return obj && [madeCandle(candle, obj, room.propEnv)];
     const out = placeProp(name, obj, room.propEnv, deskShadows);
     if (out) placed[name] = obj;

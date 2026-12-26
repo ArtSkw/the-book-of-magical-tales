@@ -17,8 +17,9 @@ bibles and the prompt builders; this log keeps the why.
   before the book opens. The look is judged in the real scene before it spreads to the other props. Built behind the review
   switch `look=made`: binding, cover, spine, ribbons, runner, inkwell, candle, vase, pot, goblet, apple,
   chest. Measured on the author's Mac against a control page: reading about 6 % more work per frame,
-  the opening the same, 0.5 MB less before the book opens. Whether it becomes the default waits for
-  the author; the letter, seal, stamp, wax stick, key, lavender and quill are still the old ones.
+  the opening the same, 0.5 MB less before the book opens. The author then decided: it becomes
+  the default; the clasp stays fastened on the closed book and lets go as the cover lifts; the letter,
+  seal, stamp, wax stick, key, lavender and quill are remade to the same standard before the release.
 
 - **2026-12-26: a missing texture never keeps the book shut.** One texture refused by the server left
   the loader up for good. The book now opens with a plain stand-in in that texture's average colour,
