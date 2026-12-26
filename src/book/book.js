@@ -412,6 +412,7 @@ const ormMat = (set, extra = {}) =>
 // The calf of the boards' edges: dark, rubbed pale at the corners and along the arrises, tooled with
 // a line on each edge. Its grain is the leather scan's, laid along the edge.
 function calfMaterial(L) {
+  for (const t of [L.map, L.normal, L.rough]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   const mat = new THREE.MeshStandardMaterial({ map: L.map, normalMap: L.normal, normalScale: new THREE.Vector2(0.32, 0.32), roughnessMap: L.rough, roughness: 0.83, metalness: 0 });
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = "varying vec4 vBoard;\n" + shader.vertexShader.replace(
@@ -424,8 +425,8 @@ function calfMaterial(L) {
         `#include <map_fragment>
         float y = vBoard.y * 1000.0;
         vec2 uv = mat2(0.8, 0.6, -0.6, 0.8) * vec2(vBoard.x + vBoard.z, vBoard.y) * 1.76;
-        float grain = texture2D(map, fract(uv)).r;
-        float tooth = texture2D(roughnessMap, fract(uv * 0.47)).g;
+        float grain = texture2D(map, uv).r;
+        float tooth = texture2D(roughnessMap, uv * 0.47).g;
         float corner = max(0.535 - abs(vBoard.x), 0.748 - abs(vBoard.z));
         float scrape = exp(-34.0 * abs(corner - 0.147 + 0.018 * (tooth - 0.5)));
         float worn = smoothstep(6.0, 15.0, abs(y) + 1.8 * tooth) * (0.09 + scrape * (0.37 + 3.0 * grain));
@@ -439,7 +440,7 @@ function calfMaterial(L) {
         totalEmissiveRadiance = calf * nap * 0.26 + vec3(0.008, 0.004, 0.002) + vec3(0.003, 0.004, 0.004) * bounce;
         diffuseColor.rgb = calf * nap;`
       )
-      .replace("#include <normal_fragment_maps>", "#define vNormalMapUv fract(uv)\n#include <normal_fragment_maps>\n#undef vNormalMapUv");
+      .replace("#include <normal_fragment_maps>", "#define vNormalMapUv uv\n#include <normal_fragment_maps>\n#undef vNormalMapUv");
   };
   mat.customProgramCacheKey = () => "board-calf";
   return mat;

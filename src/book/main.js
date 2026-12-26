@@ -456,7 +456,7 @@ async function fetchBlob(url, cache, priority = "auto") {
     clearInterval(watch);
   }
 }
-// The same patience for what is not a texture (the glTF reader's own code): given up once nothing at
+// The same patience for what fetchBlob does not fetch (the glTF reader's own code): given up once nothing at
 // all has come for STALL ms.
 function unlessStalled(promise, what) {
   let watch;
@@ -469,7 +469,7 @@ const fetchDecoded = (url, decode) =>
     .catch(() => new Promise((r) => setTimeout(r, 600)).then(() => fetchBlob(url, "reload")).then(decode));
 // The stand-ins: each texture's average colour (a normal map: flat), one pixel unless the scene
 // measures by its size (the cover's three maps share one canvas; the runner's weave repeats by its
-// shape). The feather's is clear: its vane is cut out by the texture, so only the quill's shaft shows.
+// shape).
 // The latten's leaves out its occlusion, or the hide would be stained where the fittings press it.
 // (Names with no folder are in textures/. The models have theirs too: see loadAll.)
 const FLAT = "#8080ff";
@@ -478,7 +478,6 @@ const STAND_IN = {
   brass_col: ["#c5974f"], brass_rough: ["#292929"],
   cover_diff: ["#5b3b24", 1024, 1436], "made/calf": [FLAT, 1024, 1436], "made/tooling": ["#f48e32", 1024, 1436],
   desk_diff: ["#532f15"],
-  feather: ["#0000", 256, 1113],
   leather_diff: ["#512d10"], leather_rough: ["#a9a9a9"],
   parchment: ["#eadcbe"],
   runner_diff: ["#78422f", 1024, 768],
@@ -603,13 +602,13 @@ async function loadAll() {
     const [map, normal, orm] = await Promise.all(names.map((n, i) => tx(`made/${n}`, i === 0, flip)));
     return { map, normal, orm };
   };
-  // the two models the book cannot open without: its fittings, and the candle (a flame needs its
-  // wax). Refused, cut short or stalled, or on a device whose browser cannot decode them: null, and
-  // the book does without its fittings (book.js), the flame burns on a plain candle (room.js)
+  // a model, or null: refused, cut short or stalled, or in a browser that cannot unpack them. The book
+  // cannot open without two, its fittings and the candle (a flame needs its wax); in their place it
+  // does without fittings (book.js) and the flame burns on a plain candle (room.js)
   const model = (name) =>
     unlessStalled(gltfReader(), "the glTF reader")
       .then((gltf) => fetchDecoded(asset(`assets/book3d/made/${name}.glb`), async (blob) => (await gltf.parseAsync(await blob.arrayBuffer(), "")).scene))
-      .catch((e) => (console.warn(`[book] ${name}.glb did not load; the book opens without it`, e), null));
+      .catch((e) => (console.warn(`[book] ${name}.glb did not load; the book does without it`, e), null));
   // the desk's scan (its roughness comes from its grain, room.js), and its micro-grain baked from
   // it as soon as it is in, while the rest still loads
   const desk = Promise.all([tx("desk_diff"), tx("desk_nor", false)]);
@@ -624,7 +623,7 @@ async function loadAll() {
       tx("leather_diff"), tx("leather_nor", false), tx("leather_rough", false),
       tx("boardin_diff"), tx("boardin_nor", false), tx("boardin_orm", false),
       tx("brass_col"), tx("brass_rough", false),
-      tx("parchment_nor", false), tx("runner_diff"), tx("feather"),
+      tx("parchment_nor", false), tx("runner_diff"),
       tx("made/pile", false), tx("made/linen"), tx("made/twist", false),
       CHAMBER_ART ? loadTex("room_wall").catch(() => null) : null, // (without it room.js draws the wall)
     ]),
@@ -638,8 +637,8 @@ async function loadAll() {
     Promise.all([model("binding"), model("props/candle")]),
   ]);
   // the desk's own textures are in (on a slow line they had its whole width): now the props
-  const props = loadProps(BASE);
-  const [lea, leaN, leaR, binC, binN, binO, brC, brR, paperN, runner, feather, pile, linen, twist, chamberWall] = textures;
+  const props = loadProps(model);
+  const [lea, leaN, leaR, binC, binN, binO, brC, brR, paperN, runner, pile, linen, twist, chamberWall] = textures;
   const [spine, latten, edges, pewter] = sets;
   const [parchment, coverArt] = images_;
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -661,7 +660,7 @@ async function loadAll() {
     },
     fittings,
     candleStick,
-    room: { brass: { map: brC, rough: brR }, pewter, runner, pile, linen, twist, feather, chamberWall },
+    room: { brass: { map: brC, rough: brR }, pewter, runner, pile, linen, twist, chamberWall },
     parchment,
     images,
     props,
@@ -2991,16 +2990,18 @@ async function propsWithin(props, ms) {
   await Promise.race([all, new Promise((r) => setTimeout(r, ms))]);
   return { ...got };
 }
-async function placeLate(name, obj) {
-  if (room.standsIn(name)) return; // (never a swap in view: its built one stays for this visit)
-  const objs = room.place(name, obj);
-  if (!objs) return;
-  const g = new THREE.Group();
-  g.add(...objs);
-  await renderer.compileAsync(g, camera, scene);
-  scene.add(...objs);
-  renderer.shadowMap.needsUpdate = true;
-}
+let lastPlaced = Promise.resolve(); // (one at a time, in the order they came: the vase before its bunch)
+const placeLate = (name, obj) =>
+  (lastPlaced = lastPlaced.then(async () => {
+    if (!obj) return;
+    const thing = room.pose(name, obj);
+    const g = new THREE.Group();
+    g.add(...thing.objs);
+    // (a lost GL context leaves this waiting for good: then it is compiled as it is drawn)
+    await Promise.race([renderer.compileAsync(g, camera, scene), new Promise((r) => setTimeout(r, 3000))]);
+    room.put(thing);
+    renderer.shadowMap.needsUpdate = true;
+  }).catch((e) => console.warn(`[book] the ${name} could not be placed`, e)));
 
 // The paintings of the room all round the desk (room.js, chamberRoom.js), once the book lies open
 // (endIntro; without the intro, once it is ready), never on a weak device or with Save-Data on (the room keeps its own
@@ -3017,7 +3018,7 @@ async function init() {
   loaded = await loadAll();
   const propsIn = propsWithin(loaded.props, PROP_WAIT); // their clock starts now
   // the room meanwhile (it does not need them)
-  room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, candleStick: loaded.candleStick, parchmentImg: loaded.parchment, shadowSize: LOW ? 1024 : 2048, weak: LOW });
+  room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, candleStick: loaded.candleStick, shadowSize: LOW ? 1024 : 2048, weak: LOW });
   room.base = { key: room.key.intensity, glow: room.glow.intensity };
   aimPageFall(room.glow.position, PAGE_FALLS[Object.hasOwn(PAGE_FALLS, rp.get("pageFall")) ? rp.get("pageFall") : "c"]);
   room.deskDetail(adapt.fade); // (a weak device starts without the desk's finest detail)
@@ -3033,7 +3034,7 @@ async function init() {
   ribbons = createRibbons({ tales, book });
   book.root.add(ribbons.group);
   room.mirror(book.root);
-  for (const [name, obj] of Object.entries(props)) if (obj) scene.add(...(room.place(name, obj) ?? []));
+  for (const [name, obj] of Object.entries(props)) if (obj) room.put(room.pose(name, obj));
   for (const [name, p] of Object.entries(loaded.props)) if (!(name in props)) p.then((obj) => placeLate(name, obj));
 
   syncTaleNav(); // the tale tabs first: pan reading measures its stops clear of them

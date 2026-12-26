@@ -26,8 +26,8 @@
 //   node prototypes/capture.mjs blocked <base-url> [out-dir] [ids=all]
 //       the book must open whatever happens to a file: every one of the desk's and the book's
 //       textures and models refused in turn (its name), the models' decoder (decoder), then all of
-//       them (all); one texture never answered (hang), the candle's model (hang-model), the decoder
-//       (hang-decoder), the pictures (picture) and the fonts (font). ids: e.g. desk_diff,hang. A frame of each is
+//       them (all); one texture never answered (hang), the candle's model (hang-model), a prop's
+//       (hang-prop), the decoder (hang-decoder), the pictures (picture) and the fonts (font). ids: e.g. desk_diff,hang. A frame of each is
 //       saved when out-dir is given ("-" = none). Exits 1 if the loader stayed up in any,
 //       or if a file was never asked for (nothing was tested).
 import { spawn } from "node:child_process";
@@ -318,6 +318,7 @@ async function blocked(base, out, ids = "") {
     ["all", (url) => url.includes("/book3d/textures/") || url.includes("/book3d/made/"), "refuse"],
     ["hang", (url) => url.includes("/textures/desk_diff.webp"), "hang"],
     ["hang-model", (url) => url.includes("/props/candle.glb"), "hang"],
+    ["hang-prop", (url) => url.includes("/props/lavender_vase.glb"), "hang"],
     ["hang-decoder", (url) => url.includes("meshopt_decoder"), "hang"],
     ["picture", (url) => url.includes("/assets/illustrations/"), "hang"],
     ["font", (url) => url.includes(".woff2"), "hang"],

@@ -31,7 +31,6 @@ work as textures; no lettering was generated, all text is set at runtime in EB G
 | `textures/parchment.webp` (1024×1413) | generated: handmade rag paper (fibres, soft formation, faint foxing); calmed, warmed and aged towards the edges with numpy/PIL. Drawn under the text of every page (`pageArt.js`) |
 | `textures/parchment_nor.webp` | derived from the parchment: fibre relief (high-passed luminance → normal map) for the 3D page material |
 | `textures/runner_diff.webp` (1024×768) | generated: woven medieval tapestry runner (madder red, ochre, indigo); made to tile left–right by cross-fading the ends |
-| `textures/feather.webp` (256×1113, alpha) | generated: a single quill feather on flat black; alpha keyed from the black background |
 | `textures/room_wall.webp` (1536×1024) | generated: the far wall of the chamber behind the desk, a hearth, shelves and a door (`prototypes/prompts/room-wall.txt`); blurred out of focus, darkened towards its edges by `prototypes/book/tools/bake_room.py` |
 | `textures/room_fire.webp` (128×128, lossless) | derived from `room_wall.webp` with numpy/PIL (`prototypes/book/tools/bake_room_fire.py`): where its hearth's flames (R), embers (G) and firelit stone and floor (B) are, for the wall's shader to bring the fire to life (`room.js`, "the living hearth") |
 
@@ -61,9 +60,7 @@ Built in code at runtime (no files): the book geometry (rounded boards, raised-b
 blocks with draped fore-edges, curling pages, the pool of leaves that riffle to a tale), the flame
 (teardrop shader: blue base, dim wick zone, warm-white core, orange envelope) and its halo sprites,
 the inkwell's shape, the cloth of the runner and its fringe, dust motes, page typography and
-ornaments; and what stands on the desk when a model does not come: a plain candle in a dish, the
-quill (curved V-shaped vane laid on the feather texture's own shaft line, tapered ink-stained
-shaft), the key, the folded letter with a wax seal, the stamp and the wax stick, and the lavender.
+ornaments; and the plain candle in a dish that stands in when the candle's model does not come.
 
 The four silk ribbon bookmarks (`src/book/ribbons.js`, one per tale in `tales.js`) are also
 made at runtime: colour and roughness/metalness maps drawn on a canvas per ribbon (warp streaks,

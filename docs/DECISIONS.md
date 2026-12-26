@@ -20,6 +20,8 @@ bibles and the prompt builders; this log keeps the why.
   the opening the same, 0.5 MB less before the book opens. The author then decided: it becomes
   the default; the clasp stays fastened on the closed book and lets go as the cover lifts; the letter,
   seal, stamp, wax stick, key, lavender and quill are remade to the same standard before the release.
+  They are then the only version: a model that comes late takes its place when it comes, and one that
+  does not come leaves its place empty, with no shadow.
 
 - **2026-12-26: a missing texture never keeps the book shut.** One texture refused by the server left
   the loader up for good. The book now opens with a plain stand-in in that texture's average colour,

@@ -11,7 +11,7 @@ Rebuild the textures in `public/assets/book3d/textures/` (needed after changing 
 
 The book no longer uses what these make, and the files are gone from `public/` (git history has
 them): `cover_nor`, `cover_orm` and `spine_*` of `bake_art.py` (`../blender/cover.py` reads
-`cover_orm`; it and `materials.py` make the ones in use), `weave_nor` of `bake_lib.py`, and the
+`cover_orm`; it and `materials.py` make the ones in use), its `feather`, `weave_nor` of `bake_lib.py`, and the
 props below. `../blender/props/pack.mjs` still measures some of its props against them.
 
 ## Library props at full detail, not in the book now (`props_hd.sh`)
