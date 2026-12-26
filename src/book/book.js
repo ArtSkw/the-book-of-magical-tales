@@ -293,7 +293,7 @@ function titleLines(title) {
 }
 
 // The front cover: generated tooled-leather art (with its normal and ORM maps) plus the
-// title set in gold leaf at runtime, embossed into the normal map and metallic in the ORM.
+// title set in gold leaf at runtime, pressed into the normal map and metallic in the ORM.
 function coverMaps(art, title, subtitle) {
   const w = art.map.width;
   const h = art.map.height;
@@ -322,12 +322,15 @@ function coverMaps(art, title, subtitle) {
   const setFont = (g, s) => (g.font = `600 ${s}px "EB Garamond", Georgia, serif`);
   setFont(gA, size);
   while (size > 44 && Math.max(...lines.map((l) => gA.measureText(l).width)) > maxW) setFont(gA, --size);
-  const lh = size * 1.0;
+  // A wide first line ("The Book") needs room under the two scallops.
+  // Spread the inset over the gaps, keeping the subtitle baseline fixed.
+  const inset = gA.measureText(lines[0]).width > w * 0.24 ? size * 0.18 : 0;
+  const lh = size - inset / lines.length;
   const subSize = Math.round(size * 0.42);
   const subGap = subSize * 1.75;
   // centre the block (cap height of the first line .. subtitle baseline) on the cartouche
   const capH = size * 0.66;
-  const blockH = (lines.length - 1) * lh + subGap + capH;
+  const blockH = (lines.length - 1) * size + subGap + capH;
   const y0 = cy - blockH / 2 + capH;
   const drawText = (g, fill) => {
     g.save();
@@ -335,25 +338,15 @@ function coverMaps(art, title, subtitle) {
     g.textBaseline = "alphabetic";
     g.fillStyle = fill;
     setFont(g, size);
-    lines.forEach((l, i) => g.fillText(l, cx, y0 + i * lh));
+    lines.forEach((l, i) => g.fillText(l, cx, y0 + inset + i * lh));
     g.font = `italic 500 ${subSize}px "EB Garamond", Georgia, serif`;
-    g.fillText(subtitle, cx, y0 + (lines.length - 1) * lh + subGap);
+    g.fillText(subtitle, cx, cy + blockH / 2);
     g.restore();
   };
-  // albedo: a dark impression under the leaf, then the gold
-  gA.save();
-  gA.translate(1.5, 2.5);
-  drawText(gA, "rgba(18,7,2,0.75)");
-  gA.restore();
-  const gr = gA.createLinearGradient(0, cy - blockH / 2, 0, cy + blockH / 2);
-  gr.addColorStop(0, "#efd08a");
-  gr.addColorStop(0.45, "#cf9f4c");
-  gr.addColorStop(0.7, "#b0803a");
-  gr.addColorStop(1, "#e2bd6c");
-  drawText(gA, gr);
+  drawText(gA, "#dc9a3e");
   // ORM: gold leaf is metal and fairly smooth
   drawText(gO, "rgb(255,80,245)");
-  // normal map: emboss the lettering (raised leaf) inside the cartouche region
+  // The die recesses the leaf, leaving the grain of the calf on the bed.
   const rx = Math.round(cx - maxW * 0.7);
   const ry = Math.round(cy - blockH / 2 - size * 0.5);
   const rw = Math.round(maxW * 1.4);
@@ -383,8 +376,8 @@ function coverMaps(art, title, subtitle) {
       const dy = hm[down + x * 4] / 255 - hm[up + x * 4] / 255;
       if (dx === 0 && dy === 0) continue;
       const k = (y * rw + x) * 4;
-      const nx = -dx * 2.2;
-      const ny = dy * 2.2;
+      const nx = dx * 1.15 + (nd.data[k] - 127.5) / 127.5;
+      const ny = -dy * 1.15 + (nd.data[k + 1] - 127.5) / 127.5;
       const l = Math.hypot(nx, ny, 1);
       nd.data[k] = (nx / l) * 127.5 + 127.5;
       nd.data[k + 1] = (ny / l) * 127.5 + 127.5;
@@ -489,7 +482,8 @@ function coverMaterial(die) {
         "#include <metalnessmap_fragment>",
         `#include <metalnessmap_fragment>
         float foil = smoothstep(0.07, 0.88, metalnessFactor);
-        float title = 1.0 - smoothstep(0.97, 1.08, length((vMapUv - vec2(0.5, 0.545)) / vec2(0.24, 0.109)));
+        float radius = length((vMapUv - vec2(0.5, 0.545)) / vec2(0.24, 0.109));
+        float title = 1.0 - smoothstep(0.97, 1.08, radius);
         float coat = texelMetalness.r;
         float petal = (1.0 - foil) * smoothstep(0.064, 0.22, max(diffuseColor.b, diffuseColor.r));
         diffuseColor.rgb *= mix(vec3(0.69, 0.88, 1.04), vec3(1.0), foil);`
@@ -503,7 +497,12 @@ function coverMaterial(die) {
         float lip = (slope + 0.664) / (0.029 + 0.045 * roughnessFactor);
         float bottom = slope / 0.18;
         float reflection = (exp(-lip * lip) + 0.74 * exp(-bottom * bottom)) * pointLights[0].color.r * 0.24;
+        // Keep the glint on the scalloped border. Inside it, the two slopes
+        // of the pressed letters face into the candle and away.
         float shine = mix(0.079 + 1.16 * reflection, 0.94 + 0.27 * reflection, title);
+        float bevel = dot(normal - nonPerturbedNormal, candle);
+        float stamp = (0.42 + 0.41 * reflection) * max(0.24, 1.0 + 2.0 * bevel);
+        shine = mix(stamp, shine, smoothstep(0.9, 0.95, radius));
         vec3 leaf = vec3(1.0, 0.486, 0.124) * shine * mix(0.10, 1.0, diffuseColor.r);
         leaf *= clamp(1.38 - roughnessFactor, 0.54, 1.2);
         outgoingLight /= 1.0 + outgoingLight.r * 0.56;

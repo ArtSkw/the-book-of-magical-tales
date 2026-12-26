@@ -1,4 +1,4 @@
-"""Three sprung panels, a torn paper lock and the family seal."""
+"""Three sprung panels and the family seal."""
 from random import Random
 import bpy
 import numpy as np
@@ -14,7 +14,7 @@ X = np.array([-299,-291,-266,-208,-129,-46,43,123,201,253,288,299])
 def sag(x,y):
     d = abs(y)-75
     lifted = np.maximum(0,d)
-    # The lock presses the paper flat beneath the matrix.
+    # The paper lies flat beneath the seal.
     free = 1-bell(x+130,135)*clip((y-60)/15,0,1)
     return (3.3+lifted*(.193+free*(.10+.07*np.sign(y)+.042*sin(.018*x+.01*y)))+
             7*free*bell(d-29,29)*clip(d/20,0,1)+.0003*lifted**2+
@@ -128,32 +128,6 @@ def paper(high):
                 j+=1
     return top
 
-def lock(high):
-    t,s = np.meshgrid(np.linspace(-1,1,29 if high else 4),np.linspace(0,1,131 if high else 12))
-    x,y = -135+13*t+7*s,87+118*s-6*abs(t)*s**9
-    z = sheet(x,y)+1.32+.81*bell(s-.8,.12)+.34*t*t
-    val = 1+.08*sin(x*2)+.04*cos(y*3)
-    ob = grid('Paper tongue',(x,y,z),(val[...,None]*[.278,.207,.126],.84,0) if high else None,
-              None if high else (.688+t*.032,.017+s*.174))
-    bpy.context.view_layer.objects.active = ob
-    panel_faces = len(ob.data.polygons)
-    mod = ob.modifiers.new('Folded strip','SOLIDIFY')
-    mod.thickness = .00135
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-    if not high:
-        uv = ob.data.uv_layers.active.data
-        j=0
-        for f in ob.data.polygons:
-            if panel_faces<=f.index<2*panel_faces:
-                for i in f.loop_indices:
-                    uv[i].uv.x += .093
-            elif f.index>=2*panel_faces:
-                f.use_smooth = False
-                for i,(a,b) in zip(f.loop_indices,[(0,0),(1,0),(1,1),(0,1)]):
-                    uv[i].uv = (.88+.0035*(j+a),.048+.025*b)
-                j+=1
-    return ob
-
 def seal(high):
     outline = [(44,-.12),(51,.5),(54,2.4),(53.2,5.9),(48.4,10.3),(41,12),(34.5,11.1),
                (31,8.35),(29.7,7.4),(26.5,7.4),(18,7.4),(3.8,7.4)]
@@ -244,4 +218,4 @@ def handwriting(rgb):
     rgb *= 1-ink[...,None]*[.81,.805,.78]
 
 def model(high):
-    return [paper(high),lock(high),seal(high)]
+    return [paper(high),seal(high)]

@@ -22,11 +22,8 @@ SECTION = [
 def cup(high):
     r,z,a = profile(SECTION,512 if high else 48,high,inside=36)
     inner = np.arange(len(r))[:,None]>np.argmax(z[:,0])
-    # Small irregularities from raising and two shallow knocks on the bowl.
-    def dent(angle,at,w,h):
-        return exp((cos(a-angle)-1)*2/(w*w)-((z-at)/h)**2)
-    d = 2.8*dent(-2.01,275,.158,14)+1.55*dent(-.93,311,.125,8)+1.2*dent(2.8,226,.13,11)
-    r = r-d+.32*sin(3*a+.012*z)*np.clip((z-184)/43,0,1)
+    # Keep the slight ovality of the raised bowl through both sides of the wall.
+    r = r+.32*sin(3*a+.012*z)*np.clip((z-184)/43,0,1)
     z = z+.27*cos(2*a+.13)*np.clip((z-285)/42,0,1)
     fields = None
     if high:
@@ -42,32 +39,34 @@ def cup(high):
         grooves = sum(band(edge,w) for edge,w in [(6,1),(12,1),(28,1),(37,1.6),(47,1.7),
                       (64,1.6),(72,1.2),(102,2.1),(119,1.5),(133,1.8),(156,1.7),
                       (169,1.9),(324,1.2),(333.7,1.1)])
-        reeding = np.maximum(0,cos(144*a+.37))**2*band(330,3.8)
+        reeding = np.maximum(0,cos(96*a+.37))**2*band(330,3.8)
         narrow = np.clip((45-r)/26,0,1)
         mottling = (1-narrow)*noise(a,z,49,9.5,31)+narrow*noise(a,z,11,8,31)
         grain = (1-narrow)*noise(a,z,213,2.3,119)+narrow*noise(a,z,43,2.6,119)
         fleck = (1-narrow)*noise(a,z,117,4.2,68)+narrow*noise(a,z,22,3.8,68)
         pits = np.clip((-fleck-.37+.25*grain)*2.1,0,1)
         planish = (noise(a,z,32,14,79)*.27 + mottling*.14 + grain*.045)*(1-.68*narrow)
-        relief = (.52*lines-.32*grooves+.52*leaf+.21*reeding)*(~inner)
-        # A smooth polished bowl retains the large knocks. Keep the casting
-        # texture on the stem and skirt and take it out of the hollow.
+        relief = (.52*lines-.32*grooves+.71*leaf+.43*reeding)*(~inner)
+        # Fine planishing on the bowl, with the casting texture left on the foot.
         bowl = np.clip((z-172)/27,0,1)
-        texture = (1-.7*bowl)*np.where(inner,.16,1.)
+        texture = (1-.76*bowl)*np.where(inner,.16,1.)
         relief += (planish-.13*pits)*texture
         dr,dz = np.gradient(r,axis=0),np.gradient(z,axis=0)
         length = np.hypot(dr,dz)
         r,z = r+relief*dz/length,z-relief*dr/length
         # Tin oxide stays in the cut lines. Fingers brighten the knop and the lip.
-        handling = .84*band(342,4)+.74*band(126,36)+.18*band(282,48)
-        polish = np.clip(handling+.45*lines+.41*leaf+.15*grain*texture,0,1)
+        handling = .84*band(342,4)+.74*band(126,36)
+        polish = np.clip(handling+.45*lines+.61*leaf+.7*reeding+.15*grain*texture,0,1)
         polish = np.where(inner,.78*band(344,4),polish)
         tarnish = np.clip(.8*grooves*(~inner)+(.29*pits-.08*mottling)*texture,0,1)
         tarnish = np.where(inner,.79*(1-band(345,5)),tarnish)
         foot = np.clip((93-z)/42,0,1)
-        tin = (.28+.06*bowl+.114*polish+(.068*mottling+.046*grain+.028*fleck)*texture)*(1-.43*foot-.13*narrow)
-        colour = tin[:,:,None]*[1.,.945,.94]*(1-tarnish[:,:,None])+tarnish[:,:,None]*[.034,.025,.019]
-        rough = np.maximum(.25,.46-.096*bowl+.22*tarnish-.19*polish+.05*grain*texture+.098*foot)
+        # Burnish the ridges above the oxide, keeping a satin finish between lip and stem.
+        ornament = (1.45*reeding+leaf+.83*lines*band(332,9))*(~inner)
+        tin = (.28+.12*bowl+.114*polish+.16*ornament+(.068*mottling+.046*grain+.028*fleck)*texture)*(1-.43*foot-.13*narrow)
+        colour = tin[:,:,None]*[1.,.935,.91]*(1-tarnish[:,:,None])+tarnish[:,:,None]*[.034,.025,.019]
+        satin = bowl*(1-band(335,14))*(~inner)
+        rough = np.maximum(.25,.46-.096*bowl+.10*satin+.22*tarnish-.19*polish+.05*grain*texture+.098*foot)
         metal = np.minimum(.96,.8+.083*bowl+.105*polish-.21*tarnish)
         fields = colour,rough,metal
     # Long continuous charts. Keep the outside of the cup intact over the lip.
