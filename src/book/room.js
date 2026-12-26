@@ -393,18 +393,46 @@ const BUD = 0x5e5684;
 // Buds fallen from the dried heads: n of them round (x, z), between rIn and rOut from it.
 function fallenBuds(n, x, z, rOut, seed, rIn = 0, y = 0) {
   const r = rng(seed);
-  const im = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: BUD, roughness: 0.8 }), n);
+  const geo = new THREE.SphereGeometry(1, 15, 12);
+  const { position } = geo.attributes;
+  const colors = [];
+  for (let i = 0; i < position.count; i++) {
+    const u = position.getX(i), v = position.getZ(i);
+    const t = (1 + position.getY(i)) / 2;
+    const rib = Math.cos(5 * Math.atan2(v, u) + 2 * t);
+    const calyx = 1 - THREE.MathUtils.smoothstep(t - 0.04 * rib, 0.15, 0.3);
+    const width = (0.89 + 0.19 * t) * (1 - 0.44 * calyx) * (1 + 0.05 * rib);
+    position.setXYZ(i, u * width, t * 2 - 1, v * width);
+    const tone = (0.6 + 0.95 * t) * (1 + 0.28 * rib);
+    colors.push(tone, tone, tone * (1 - 0.6 * calyx));
+  }
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeBoundingBox();
+  const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: BUD, vertexColors: true, roughness: 0.84 }), n);
+  const contact = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: softGlow(32), color: 0, transparent: true, opacity: 0.95, depthWrite: false }), n
+  );
+  contact.renderOrder = 2;
+  im.add(contact);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
+  // Compressed pile under the bundle (clothGeometry), bare oak at the vase.
+  const floor = y ? 0.002 : 0;
   for (let i = 0; i < n; i++) {
-    const a = r() * Math.PI * 2;
+    const a = (y ? r() : (i + 0.7 * r()) / n) * Math.PI * 2;
     const d = rIn + (rOut - rIn) * Math.sqrt(r());
     const sz = 0.0037 * (0.8 + r() * 0.4);
-    q.setFromEuler(new THREE.Euler(0, r() * Math.PI * 2, Math.PI / 2)); // lying on its side
-    m.compose(new THREE.Vector3(x + Math.cos(a) * d, y + sz * 0.9, z + Math.sin(a) * d), q, new THREE.Vector3(sz, sz * 1.5, sz));
+    const turn = r() * Math.PI * 2;
+    const p = new THREE.Vector3(x + Math.cos(a) * d, floor - sz * geo.boundingBox.min.x, z + Math.sin(a) * d);
+    q.setFromEuler(new THREE.Euler(0, turn, Math.PI / 2));
+    m.compose(p, q, new THREE.Vector3(sz, sz * 1.65, sz));
     im.setMatrixAt(i, m);
+    q.setFromEuler(new THREE.Euler(0, turn, 0));
+    p.y = floor + 0.00043;
+    m.compose(p, q, new THREE.Vector3(sz * 6.4, 1, sz * 5.6));
+    contact.setMatrixAt(i, m);
   }
-  im.instanceMatrix.needsUpdate = true;
   shadows(im, false);
   return im;
 }
