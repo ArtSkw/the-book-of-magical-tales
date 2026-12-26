@@ -1183,7 +1183,32 @@ function spreadPose(rect, tilt, ndc) {
     if (px(at(mid)) >= want - 0.02) hi = mid;
     else lo = mid;
   }
-  return at(hi);
+  return clearCorners(at(hi));
+}
+// The spread, come closer than the controls allow, moved to the left so that its right corners
+// stand clear of them (GAP), as far as the desk at its left has room (a laptop; a tablet on its
+// side has none, and its corners lie under the controls' height). The type keeps its size. A
+// corner counts more and more as it comes level with a control, so a resize never jumps the frame.
+function clearCorners(pose) {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const cam = poseCamera(pose);
+  const [top, bottom] = els.chrome;
+  // a corner of the boards: where it is on screen, and the px a unit to the right moves it
+  const corner = (x, z) => {
+    TMP.set(x, BT, z).project(cam);
+    const [sx, sy] = [((TMP.x + 1) / 2) * w, ((1 - TMP.y) / 2) * h];
+    return { sx, sy, k: ((TMP.set(x + 1, BT, z).project(cam).x + 1) / 2) * w - sx };
+  };
+  const { x, z } = BOUNDS;
+  const head = corner(x, -z);
+  const tail = corner(x, z);
+  const over = (c, el, level) => (Math.max(0, c.sx + GAP - el.offsetLeft) * clamp01(level / (2 * GAP))) / c.k;
+  const need = Math.max(over(head, top, top.offsetTop + top.offsetHeight + GAP - head.sy), over(tail, bottom, tail.sy + GAP - bottom.offsetTop));
+  const room = Math.min(...[corner(-x, -z), corner(-x, z)].map((c) => (c.sx - FULL - safe.left) / c.k));
+  const dx = Math.min(need, Math.max(0, room));
+  if (dx > 0) for (const v of [pose.pos, pose.target]) v.x += dx;
+  return pose;
 }
 // A frame a share k of the way from one pose to another of the same tilt: the book only comes
 // closer and moves across, every point on screen in both stays on screen between them.

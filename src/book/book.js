@@ -326,8 +326,12 @@ function coverMaps(art, title, subtitle) {
   // Spread the inset over the gaps, keeping the subtitle baseline fixed.
   const inset = gA.measureText(lines[0]).width > w * 0.24 ? size * 0.18 : 0;
   const lh = size - inset / lines.length;
-  const subSize = Math.round(size * 0.42);
-  const subGap = subSize * 1.75;
+  // the subtitle as large as the cartouche lets it (a phone shows the cover small), under the title's size
+  const setSub = (g, s) => (g.font = `italic 600 ${s}px "EB Garamond", Georgia, serif`);
+  let subSize = Math.round(size * 0.56);
+  setSub(gA, subSize);
+  while (subSize > 24 && gA.measureText(subtitle).width > w * 0.42) setSub(gA, --subSize);
+  const subGap = subSize * 1.5;
   // centre the block (cap height of the first line .. subtitle baseline) on the cartouche
   const capH = size * 0.66;
   const blockH = (lines.length - 1) * size + subGap + capH;
@@ -339,7 +343,7 @@ function coverMaps(art, title, subtitle) {
     g.fillStyle = fill;
     setFont(g, size);
     lines.forEach((l, i) => g.fillText(l, cx, y0 + inset + i * lh));
-    g.font = `italic 500 ${subSize}px "EB Garamond", Georgia, serif`;
+    setSub(g, subSize);
     g.fillText(subtitle, cx, cy + blockH / 2);
     g.restore();
   };
