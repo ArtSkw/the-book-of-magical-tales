@@ -65,6 +65,8 @@ def finish_maps(rgb,normal,orm,empty):
         tips = np.s_[:round(.71*len(rgb))]
         normal[tips] = [.5,.5,1]+.28*(normal[tips]-[.5,.5,1])
         orm[tips] = [.98,.81,0]+.39*(orm[tips]-[.98,.81,0])
+        from lavender import bud_maps
+        bud_maps(rgb,normal,orm,empty)
     if PROP=='letter':
         from letter import handwriting
         handwriting(rgb)
@@ -81,3 +83,12 @@ def finish_maps(rgb,normal,orm,empty):
 if __name__=='__main__':
     from importlib import import_module
     build(import_module('lavender' if PROP=='lavender_vase' else PROP).model,None)
+    if PROP.startswith('lavender') and sys.argv[-1] in ('asset','export'):
+        from lavender import stretch_charts
+        stretch_charts(bpy.context.view_layer.objects.active.data)
+        # The two sides of each flower share UVs. Export without tangents:
+        # otherwise Blender duplicates the whole rim for the opposite sign.
+        # The book derives its tangent frame per fragment for these props.
+        bpy.ops.export_scene.gltf(filepath=str(WORK/'mesh.glb'),export_format='GLB',use_selection=True,
+                                  export_texcoords=True,export_normals=True,export_tangents=False,
+                                  export_animations=False,export_cameras=False,export_lights=False)
