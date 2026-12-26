@@ -394,6 +394,52 @@ function makeCandle(env, tex) {
   pool2.position.set(CANDLE.x, 0.003, CANDLE.z);
   return { group, flame, flameMat, halo, core, pool: pool2 };
 }
+// look=made: the modelled stick and wax take the built ones' place; the wick, its ember and the
+// flame stay. The wax glows towards the flame, as the built one does.
+function madeCandle({ group: built, halo, core }, obj, env) {
+  for (const c of built.children) c.visible = c.material?.isMeshBasicMaterial === true;
+  // Move the glare just in front of the wax along the eye ray. Otherwise
+  // the sprite plane cuts a hard triangular boundary through the rim.
+  for (const sprite of [halo, core]) {
+    sprite.material.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace("gl_Position = projectionMatrix * mvPosition;",
+        `mvPosition.xyz *= 1. + .076 / mvPosition.z;
+         gl_Position = projectionMatrix * mvPosition;`);
+    };
+    sprite.material.needsUpdate = true;
+  }
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    o.receiveShadow = true;
+    o.material.userData.envBoost = .82;
+    o.material.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vWax;")
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+          vWax = (modelMatrix * vec4(position, 1.)).xyz - vec3(${CANDLE.x},0.,${CANDLE.z});`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vWax;")
+        .replace("#include <opaque_fragment>", `
+          float wax = 1.-smoothstep(.15,.64,metalnessFactor);
+          float r = length(vWax.xz);
+          float pool = 1.-smoothstep(.023,.045,r);
+          float heat = smoothstep(.168,.317,vWax.y);
+          float thin = smoothstep(.054,.062,r);
+          vec3 warm = vec3(1.,.36,.097)*heat*heat*heat*.17*pointLights[0].color.r;
+          vec3 beeswax = outgoingLight*vec3(.34,.32,.30)+diffuseColor.rgb*(.037+.052*thin);
+          beeswax += warm*(1.-.64*pool)*(1.-.6*thin);
+          vec3 spill = outgoingLight*.36;
+          outgoingLight = mix(outgoingLight,mix(spill,beeswax,smoothstep(.122,.14,vWax.y)),wax);
+          #include <opaque_fragment>`);
+    };
+  });
+  mirrorRoom(obj, env);
+  const g = new THREE.Group();
+  g.position.copy(built.position);
+  g.rotation.copy(built.rotation);
+  g.add(obj);
+  return g;
+}
 const smoothstep01 = (t) => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
@@ -2858,6 +2904,18 @@ function makeChamber(tex, weak, renderer, scene) {
 // any that come later take their place on the desk as they arrive (createRoom place, main.js placeLate).
 const PROPS = ["apple", "goblet", "brass_pot", "brass_vase", "chest"];
 const gltfLoader = () => import("three/examples/jsm/loaders/GLTFLoader.js").then(({ GLTFLoader }) => new GLTFLoader());
+// look=made (review, main.js): the props made in Blender (prototypes/book/blender/props), the candle
+// among them; one file each, so no second wave
+const MADE_PROPS = ["chest", "goblet", "apple", "brass_vase", "brass_pot", "candle"];
+export function loadMadeProps(base) {
+  const loader = Promise.all([gltfLoader(), import("three/examples/jsm/libs/meshopt_decoder.module.js")]).then(([l, { MeshoptDecoder }]) => l.setMeshoptDecoder(MeshoptDecoder));
+  const load = async (name) => {
+    const { scene } = await (await loader).loadAsync(`${base}assets/book3d/made/props/${name}.glb`);
+    scene.userData.made = true;
+    return scene;
+  };
+  return Object.fromEntries(MADE_PROPS.map((name) => [name, load(name).catch((e) => (console.error(`[book] made ${name}`, e), null))]));
+}
 export function loadProps(base) {
   const loader = gltfLoader();
   return Object.fromEntries(
@@ -2983,7 +3041,8 @@ function darkBowl(obj) {
 // Poses one prop where it belongs on the desk (its scale from its size, so the light file and the
 // full one land alike), its metals mirroring the room; returns its height.
 function poseProp(name, obj, env) {
-  if (name === "goblet" || name.startsWith("brass")) goldBrown(obj);
+  const made = import.meta.env.DEV && obj.userData.made; // its own colours, no tint
+  if (!made && (name === "goblet" || name.startsWith("brass"))) goldBrown(obj);
   const fit = (size, pos, rotY = 0, byHeight = false) => {
     obj.rotation.set(0, 0, 0);
     obj.scale.setScalar(1);
@@ -3009,13 +3068,16 @@ function poseProp(name, obj, env) {
     fit(0.2, new THREE.Vector3(1.66, 0, -0.6), 0.8);
     obj.rotation.x = 0.26;
     obj.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(obj);
+    const box = made ? new THREE.Box3().setFromObject(obj, true) : new THREE.Box3().setFromObject(obj);
     obj.position.y -= box.min.y + 0.0015;
-    russet(obj);
+    if (!made) russet(obj);
     return box.max.y - box.min.y;
   }
   if (name === "goblet") {
-    darkBowl(obj);
+    if (import.meta.env.DEV && made) obj.traverse(o => {
+      if (o.isMesh) o.material.color.setRGB(1.17, 1.055, .92);
+    });
+    if (!made) darkBowl(obj);
     return fit(0.19, new THREE.Vector3(1.5, 0, -0.78)); // 5 cm across the bowl, a real cup
   }
   if (name === "brass_pot") return fit(0.26, new THREE.Vector3(-1.66, 0, -0.18), 0.4);
@@ -3187,9 +3249,9 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   shade({ x: 0, z: 0, hx: 0.148, hz: 0.148, near: 0.018, far: 0.02, core: 0.82 }, CANDLE);
   shade({ x: DISH + 0.025, z: 0, hx: 0.05, hz: 0.05, near: 0.012, far: 0.014, core: 0.32 }, CANDLE, candle.group.rotation.y);
   // the runner: a soft line along both long edges and under the fringe
-  deskShadows.add({ x: runner.position.x, z: runner.position.z, hx: 1.85 + 0.06, hz: 0.31, r: 0.004, rot: runner.rotation.y, near: 0.014, far: 0.014, core: 0.5 });
+  const hemShade = deskShadows.add({ x: runner.position.x, z: runner.position.z, hx: 1.85 + 0.06, hz: 0.31, r: 0.004, rot: runner.rotation.y, near: 0.014, far: 0.014, core: 0.5 });
   // the inkwell on the cloth, and two drops of its ink soaked into the weave beside it (§3 mark 7)
-  shade({ x: 0, z: 0, hx: 0.098, hz: 0.098, h: 0.115, near: 0.012, far: 0.015, surface: "cloth" }, WELL);
+  const inkShade = shade({ x: 0, z: 0, hx: 0.098, hz: 0.098, h: 0.115, near: 0.012, far: 0.015, surface: "cloth" }, WELL);
   deskShadows.add({ x: 1.27, z: 0.27, hx: 0.0025, hz: 0.0025, near: 0.0035, far: 0.0035, core: 0.8, surface: "cloth" });
   deskShadows.add({ x: 1.1, z: 0.285, hx: 0.002, hz: 0.002, near: 0.003, far: 0.003, core: 0.75, surface: "cloth" });
   // the key lies in the cloth: its bow, its shank, its bit
@@ -3215,8 +3277,8 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   // the book sits: a crease round it, tight on the candle's side, wider away from it, on the wood
   // (under the ribbons lying there) and, where its ends cross the runner, on the cloth; its left
   // half only while the front board lies on the desk (bookLies)
-  deskShadows.add({ x: 0.495, z: 0, hx: 0.575, hz: 0.75, r: 0.012, near: 0.012, far: 0.045, core: 0.75 });
-  deskShadows.add({ x: 1.065, z: 0.02, hx: 0.005, hz: 0.33, r: 0.002, near: 0.04, far: 0.04, core: 0.75, surface: "cloth" });
+  const woodShade = deskShadows.add({ x: 0.495, z: 0, hx: 0.575, hz: 0.75, r: 0.012, near: 0.012, far: 0.045, core: 0.75 });
+  const clothShade = deskShadows.add({ x: 1.065, z: 0.02, hx: 0.005, hz: 0.33, r: 0.002, near: 0.04, far: 0.04, core: 0.75, surface: "cloth" });
   const bookLeft = [
     { x: -0.535, z: 0, hx: 0.535, hz: 0.75, r: 0.012, near: 0.012, far: 0.045, core: 0.75 },
     { x: -1.065, z: 0.02, hx: 0.005, hz: 0.33, r: 0.002, near: 0.012, far: 0.012, core: 0.75, surface: "cloth" },
@@ -3231,6 +3293,9 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   scene.add(dust.points);
 
   const room = { env, propEnv, desk, key, glow, fill, moon, candle, dust, chamber, flamePos: new THREE.Vector3(CANDLE.x, FLAME_Y, CANDLE.z) };
+  if (import.meta.env.DEV) {
+    room.workshop = { runner, inkwell, deskShadows, bookLeft, hemShade, inkShade, woodShade, clothShade, rng };
+  }
   // what joins the scene after the room (the book): its metal takes the room's reflections too
   room.mirror = (root) => mirrorRoom(root, room.env);
   // the desk's finest detail, its scratches and micro-grain (0 off .. 1 as approved): what goes first
@@ -3257,6 +3322,7 @@ export function createRoom({ renderer, scene, tex, parchmentImg, shadowSize = 20
   };
   // a prop that came after the room was built: the objects to compile and add (null: none)
   room.place = (name, obj) => {
+    if (import.meta.env.DEV && name === "candle") return obj && [madeCandle(candle, obj, room.propEnv)];
     const out = placeProp(name, obj, room.propEnv, deskShadows);
     if (out) placed[name] = obj;
     return out;

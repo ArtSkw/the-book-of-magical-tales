@@ -19,6 +19,7 @@
 //   turn=0.45           freeze a page turn at this progress (from `spread` to the next one)
 //   dir=-1              with turn: show the backwards turn instead
 //   introAt=1.8         freeze the intro at this time (seconds)
+//   look=made           preview the made look: binding, tooled cover, desk textiles and props
 //   perf=1              frame-time overlay (and window.__bookPerf, also mirrored into document.title);
 //                       bodyPx = body text size on screen in CSS px (also on <html data-body-px>)
 //   actions=a,b,...     review/testing script, one step every 1.6 s after load:
@@ -53,7 +54,7 @@
 //                       it), subtle, noticeable, atmospheric (the default)
 import * as THREE from "three";
 import { createBook, thicknessFor, sideProfile, leafSwing, aimPageFall, PAGE_FALLS, W, D, BT, SQUARE, HINGE } from "./book.js";
-import { createRoom, loadProps, loadPropsHD, bakeMicroGrain, bakeDeskNoise, CANDLE } from "./room.js";
+import { createRoom, loadProps, loadMadeProps, loadPropsHD, bakeMicroGrain, bakeDeskNoise, CANDLE } from "./room.js";
 import { createPageArtist, makeGrain, PAGE_ASPECT, PAGE_UNITS_W, PAGE_UNITS_H, TEXT_MARGINS } from "./pageArt.js";
 import { allImageSources, spreadImage, normaliseImage } from "./pages.js";
 import { storyFor, ui } from "./story.js";
@@ -496,6 +497,7 @@ async function decodeImage(blob) {
   return img;
 }
 async function loadTex(p, srgb = true) {
+  if (import.meta.env.DEV && rp.get("look") === "made" && p.startsWith(T + "spine_")) p = p.replace("/textures/", "/made/");
   const bitmaps = await bitmapsWork;
   const t = new THREE.Texture(await (bitmaps ? decodeBitmap(asset(p)) : fetchDecoded(asset(p), decodeImage)));
   if (bitmaps) {
@@ -565,6 +567,12 @@ async function fontsUsable() {
 const CHAMBER_ART = true;
 const T = "/assets/book3d/textures/";
 const COVER_ART = ["cover_diff", "cover_nor", "cover_orm"];
+if (import.meta.env.DEV && rp.get("look") === "made") {
+  // Both the first title and retitleCover use the same two replacement maps.
+  COVER_ART.splice(1, 2, "../made/calf", "../made/tooling");
+  STAND_IN["../made/calf"] = STAND_IN.cover_nor;
+  STAND_IN["../made/tooling"] = STAND_IN.cover_orm;
+}
 // An image drawn into a canvas (the parchment under every page, the cover art the title is set
 // on): decoded off the main thread as an ImageBitmap where there is one (drawImage of an <img>
 // decodes it there and then: ~600 ms for these four with the CPU slowed 6x, 25 ms as bitmaps).
@@ -605,7 +613,7 @@ async function loadAll() {
     Promise.all([loadDrawable("parchment"), loadCoverArt()]),
   ]);
   // the desk's own textures are in (on a slow line they had its whole width): now the props
-  const props = loadProps(BASE);
+  const props = import.meta.env.DEV && rp.get("look") === "made" ? loadMadeProps(BASE) : loadProps(BASE);
   const [lea, leaN, leaR, binC, binN, binO, spC, spN, spO, brC, brR, paperN, weaveN, runner, feather, chamberWall] = textures;
   const [parchment, coverArt] = images_;
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -2975,6 +2983,7 @@ const firstPlaced = {}; // a light prop that came after PROP_WAIT -> its placing
 let hdWave = false;
 function propsHD(delay = 1500) {
   if (hdWave || LOW || lean()) return;
+  if (import.meta.env.DEV && rp.get("look") === "made") return; // the made props come whole
   hdWave = true;
   setTimeout(() => loadPropsHD(BASE, prepareHD), delay);
 }
@@ -3038,6 +3047,8 @@ async function init() {
     if (Q.gate) els.gateVeil.hidden = false;
     state.intro.end = cam.pose;
     state.intro.start = introStartPose();
+    // Allow a fixed inspection camera on the closed cover too.
+    if (import.meta.env.DEV && rp.get("look") === "made" && Q.cam?.length === 6 && Q.cam.every(Number.isFinite)) state.intro.start = cam.pose;
     book.setCover(-Math.PI);
     layoutRibbons(); // for the closed book the intro starts from, not the open one applySpread laid out
     camera.position.copy(state.intro.start.pos);
@@ -3089,6 +3100,13 @@ async function init() {
   // (prototypes/capture.mjs load)
   performance.mark("book-ready");
   liftVeil();
+  if (import.meta.env.DEV && rp.get("look") === "made") {
+    // Stream the study like the other detail props. Never block the first frame.
+    import("./made.js")
+      .then(({ installMade }) => installMade(book, room, asset("assets/book3d/made/"), ribbons, Q.reduced))
+      .then(() => { layoutRibbons(ribbons.lastPos, ribbons.lastMarks); renderer.shadowMap.needsUpdate = true; })
+      .catch(error => console.error("Could not load the binding preview", error));
+  }
   room.chamber.surround(camera); // the room all round the desk (its code waits for this moment)
   // (with the intro, once the book lies open: endIntro)
   if (!state.intro) {

@@ -508,6 +508,8 @@ export function createRibbons({ tales, book }) {
     // arc length from the cut end
     arc[M - 1] = 0;
     for (let k = M - 2; k >= 0; k--) arc[k] = arc[k + 1] + P[k].distanceTo(P[k + 1]);
+    // Keep the thread coordinates fixed as the loose tail changes shape.
+    if (import.meta.env.DEV) r.fan?.(P, B0, SEG, layout.open);
 
     // frames: parallel transport of the face normal along the path (no twist), starting where the
     // ribbon lies flat along the fold: on to the tail, and back up over the head into the joint
@@ -597,6 +599,7 @@ export function createRibbons({ tales, book }) {
       }
       if (k >= B0) pick.push(p.clone());
     }
+    if (import.meta.env.DEV) r.finish?.(P, pa, NC, B0, SEG, yBoard, yDesk, RW);
     r.geo.attributes.position.needsUpdate = true;
     r.geo.attributes.uv.needsUpdate = true;
     r.geo.attributes.color.needsUpdate = true;

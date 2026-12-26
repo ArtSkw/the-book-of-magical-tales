@@ -4,6 +4,22 @@ Directions the author approved or rejected, with the reason, so no session
 re-opens them. Newest first. The rules that follow from them live in the
 bibles and the prompt builders; this log keeps the why.
 
+- **2026-12-26: the 3D layer goes the way of "made, not modelled", with living gold on the cover.** The
+  author asked for the room's models and the book to reach AAA medieval game quality while keeping
+  their charm, without a significant loss of smoothness. Of three target pictures (A: the same things,
+  sculpted; B: every piece built as its real counterpart was made, Kraków about 1500 to 1550; C: one
+  flame, every surface answers) the author took the recommendation: B, plus C's gold on the cover, so
+  the tooling catches the candle as the opening camera moves. B because it changes what is seen while
+  reading (fittings, page edges, ribbons, the runner's hem). The pictures are goals, not designs to
+  copy: the cover's ornament and the book's size stay, and the fittings are smaller and quieter inside
+  the open book than outside it. Unchanged: page brightness and colours, no post-processing, the
+  painted out-of-focus room. The gate: frame time within 10 % of the start, nothing more to download
+  before the book opens. The look is judged in the real scene before it spreads to the other props. Built behind the review
+  switch `look=made`: binding, cover, spine, ribbons, runner, inkwell, candle, vase, pot, goblet, apple,
+  chest. Measured on the author's Mac against a control page: reading about 6 % more work per frame,
+  the opening the same, 0.5 MB less before the book opens. Whether it becomes the default waits for
+  the author; the letter, seal, stamp, wax stick, key, lavender and quill are still the old ones.
+
 - **2026-12-26: a missing texture never keeps the book shut.** One texture refused by the server left
   the loader up for good. The book now opens with a plain stand-in in that texture's average colour,
   after one more try; a request that hangs is given up after 10 s without a byte. The author approved

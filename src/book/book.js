@@ -729,6 +729,7 @@ export function createBook({ tex }) {
         p[k + 2] = -boardD / 2 + zRows[j] * boardD;
       }
     }
+    if (import.meta.env.DEV) root.userData.binding.turnBack?.(p, closed);
     spineGeo.attributes.position.needsUpdate = true;
     spineGeo.computeVertexNormals();
     spineGeo.computeBoundingSphere();
@@ -820,6 +821,9 @@ export function createBook({ tex }) {
   const sheetBackMat = leaves[0].backMat;
 
   const state = { hL: 0.01, hR: HT - 0.01, profL: null, profR: null };
+  if (import.meta.env.DEV) {
+    root.userData.binding = { leftBlock, rightBlock, leftBoard, innerR, brassMat, foreSlope, spine, spineN, zRows, bump, bands: SPINE_BANDS };
+  }
 
   function setThickness(hL, hR) {
     state.hL = hL;
@@ -828,6 +832,7 @@ export function createBook({ tex }) {
     state.profR = sideProfile(hR);
     writePage(rightPage.geometry, 1, state.profR);
     writePage(leftPage.geometry, -1, state.profL);
+    if (import.meta.env.DEV && root.userData.binding.rebuild) return root.userData.binding.rebuild();
     rightBlock.geometry.dispose();
     leftBlock.geometry.dispose();
     rightBlock.geometry = blockGeometry(1, state.profR);
@@ -901,6 +906,7 @@ export function createBook({ tex }) {
   function setCover(theta) {
     leftPivot.rotation.z = theta;
     updateSpine(theta);
+    if (import.meta.env.DEV) root.userData.binding.swing?.(theta);
   }
   setCover(0);
 
