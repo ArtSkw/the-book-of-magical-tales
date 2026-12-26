@@ -1,5 +1,6 @@
-// The book: tooled leather boards with brass corners and clasps, a raised-band spine,
-// two page blocks with gilded stacked edges, two resting pages and one turning sheet.
+// The book: calf boards with a tooled cover, cast brass fittings (corners, a strap and its clasp) and
+// a back sewn on five cords, two page blocks of folded gatherings with gilded edges, two resting
+// pages and one turning sheet.
 // Book space: spine along z at x = 0, right page towards +x, head of the page at -z,
 // desk at y = 0.
 //
@@ -15,17 +16,13 @@ export const D = 1.38; // page depth (head to tail)
 export const BT = 0.03; // board thickness
 export const HT = 0.105; // total thickness of all leaves
 // how far the boards stand out beyond the leaves; the baked board textures
-// (textures/cover_*, boardin_*) are laid out for these three numbers
+// (textures/cover_diff, boardin_*, made/calf, made/tooling) are laid out for these three numbers
 export const SQUARE = 0.058;
 export const HINGE = 0.012;
 export const RAD = 0.006; // rounded board edges
-// brass plates on the inside of the boards (corners, clasp): extruded this deep, plus a bevel on
-// each face; the outer leaves lie over their inner tips at the fore-edge
-const BEVEL = 0.0016;
-const CORNER_T = 0.0028;
-const CLASP_T = 0.003;
-const BRASS_TOP = BT + Math.max(CORNER_T, CLASP_T) + 2 * BEVEL;
-const SPINE_BANDS = [0.2, 0.35, 0.5, 0.65, 0.8]; // raised bands, as fractions head -> tail
+// how high the leaves lie at the fore-edge at the least: over the plates on the inside of the boards
+const PLATE_TOP = BT + 0.0062;
+const CORDS = [0.2, 0.35, 0.5, 0.65, 0.8]; // the cords the back is sewn on, as fractions head -> tail
 const NS = 52;
 const NZ_SHEET = 14;
 const S = Array.from({ length: NS + 1 }, (_, i) => W * Math.pow(i / NS, 1.45));
@@ -63,10 +60,10 @@ export function sideProfile(h) {
   integrate(angles, 0, xs, ys);
   let peak = 0;
   for (let i = 0; i <= NS; i++) peak = Math.max(peak, ys[i]);
-  // the leaf rests on the brass at the fore-edge and never droops into it: on the thinnest block
+  // the leaf rests on the plates at the fore-edge and never droops into them: on the thinnest block
   // (the title spread) its edge would lie exactly in the plane of the corner plates' tops and
-  // z-fight with them. It stays 1.2 mm over the highest plate (the next spread's leaf: 1.6 mm).
-  const y0 = Math.max(BT + h - peak, BRASS_TOP + 0.0012 - ys[NS]);
+  // z-fight with them. It stays 1.2 mm over them (the next spread's leaf: 1.6 mm).
+  const y0 = Math.max(BT + h - peak, PLATE_TOP + 0.0012 - ys[NS]);
   for (let i = 0; i <= NS; i++) ys[i] = Math.max(ys[i] + y0, BT + 0.003);
   return { angles, xs, ys, y0, h };
 }
@@ -133,113 +130,62 @@ function writePage(g, side, prof, lift = 0) {
   g.computeBoundingSphere();
 }
 
-// Page block: end caps (head and tail) under the page profile and a fore-edge that
-// slopes out towards the board, so the stacked, gilded leaf edges show from above.
-const LINE = 1.1; // leaf-line texture repeat height in world units: a few bold leaf lines across the edge
-function foreSlope(prof) {
-  return Math.min(0.036, (prof.ys[NS] - BT) * 0.42 + 0.005);
-}
-function blockGeometry(side, prof) {
-  const pos = [];
-  const uv = [];
+// Page block: the gatherings of folded leaves under the page profile, as three joined strips (the
+// fore-edge and the two ends). Each follows exactly the sheet's last row, then eases outward across
+// the folds down to the board, so the gilded edges show from above. The end caps meet the fore-edge
+// on identical vertices, but keep separate normals at the knife cuts. Its buffers are used again
+// (during a riffle, too) until the block is thick enough to show another row of folds.
+const foreSlope = (prof) => Math.min(0.036, (prof.ys[NS] - BT) * 0.42 + 0.005);
+function writeBlock(mesh, side, prof) {
+  const { xs, ys, h } = prof;
+  const slope = foreSlope(prof);
+  const folds = 14 * h / HT;
+  const rows = Math.ceil(4 * folds);
+  const cuts = 18;
+  const count = (rows + 1) * (NS + cuts + 3);
+  const fresh = mesh.geometry.attributes.position?.count !== count;
+  if (fresh) {
+    mesh.geometry.dispose();
+    mesh.geometry = new THREE.BufferGeometry();
+    mesh.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    mesh.geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+  }
+  const geo = mesh.geometry;
+  const { position, uv } = geo.attributes;
   const idx = [];
-  const xe = prof.xs[NS];
-  const ye = prof.ys[NS];
-  const sl = foreSlope(prof);
-  // fore-edge profile: leaves drape over the edge in a soft convex curve
-  const FE = 5;
-  const fx = [];
-  const fy = [];
-  for (let k = 0; k <= FE; k++) {
-    const t = k / FE;
-    fx.push(xe + sl * (1 - (1 - t) * (1 - t)));
-    fy.push(ye - (ye - BT) * t);
-  }
-  for (const zc of [-D / 2 + 0.002, D / 2 - 0.002]) {
-    const base = pos.length / 3;
-    for (let i = 0; i <= NS; i++) {
-      const x = side * prof.xs[i];
-      pos.push(x, BT, zc, x, prof.ys[i], zc);
-      uv.push(prof.xs[i] / W, 0, prof.xs[i] / W, (prof.ys[i] - BT) / LINE);
+  let a = 0;
+  for (const end of [-1, 0, 1]) {
+    const segments = end ? NS / 2 : cuts;
+    for (let j = 0; j <= rows; j++) {
+      const t = Math.min(1, j / (4 * folds));
+      const v = t * h / HT;
+      const swell = Math.sin(v * 14 * Math.PI) ** 2;
+      const lean = slope * (1 - t*t);
+      const taper = Math.min(1, (1-t)*folds*3, t*folds*3);
+      const deckle = phase => taper * (0.00097 * swell - 0.00049 +
+        0.00062 * Math.sin(phase * 13 + v * 34) + 0.00035 * Math.sin(phase * 39 - v * 62));
+      for (let i = 0; i <= segments; i++, a++) {
+        const k = end ? i * 2 : NS;
+        const u = i/segments;
+        const x = xs[k];
+        const z = end || (2*u-1);
+        const dx = (lean + deckle(z)) * x**6;
+        const dz = deckle(x) * z;
+        const y = BT + (ys[k]-BT)*t;
+        position.setXYZ(a, side * (x + dx), y, z * D / 2 + dz);
+        uv.setXY(a, end ? x : u, v);
+        if (fresh && j < rows && i < segments) {
+          const b = a + segments + 1;
+          if (side * (end || -1) > 0) idx.push(a, a+1, b, b, a+1, b+1);
+          else idx.push(a, b, a+1, b, b+1, a+1);
+        }
+      }
     }
-    for (let i = 0; i < NS; i++) {
-      const a = base + i * 2;
-      if (side > 0) idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-      else idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-    // the cap continues under the draped fore-edge
-    const c0 = pos.length / 3;
-    for (let k = 0; k <= FE; k++) {
-      pos.push(side * fx[k], fy[k], zc);
-      uv.push(fx[k] / W, (fy[k] - BT) / LINE);
-    }
-    const cb = pos.length / 3;
-    pos.push(side * xe, BT, zc);
-    uv.push(xe / W, 0);
-    for (let k = 0; k < FE; k++) idx.push(cb, c0 + k, c0 + k + 1);
   }
-  // fore-edge strip
-  const base = pos.length / 3;
-  for (let k = 0; k <= FE; k++) {
-    const v = (fy[k] - BT) / LINE;
-    pos.push(side * fx[k], fy[k], -D / 2, side * fx[k], fy[k], D / 2);
-    uv.push(0, v, D * 3, v);
-  }
-  for (let k = 0; k < FE; k++) {
-    const a = base + k * 2;
-    if (side > 0) idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-    else idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
-// Gilded leaf edges: rubbed gold with the fine lines of the individual leaves.
-function edgeTextures() {
-  const mk = () => {
-    const c = document.createElement("canvas");
-    c.width = 64;
-    c.height = 512;
-    return c;
-  };
-  const cc = mk();
-  const cr = mk();
-  const g = cc.getContext("2d");
-  const r = cr.getContext("2d");
-  g.fillStyle = "#dcb870";
-  g.fillRect(0, 0, 64, 512);
-  r.fillStyle = "rgb(255,125,85)"; // AO, roughness ~0.49, metalness ~0.33 (rubbed, dull gilt)
-  r.fillRect(0, 0, 64, 512);
-  let s = 99;
-  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let y = 0; y < 512; y += 4 + Math.floor(rnd() * 4)) {
-    // each leaf: a slightly different gold, and a dark gap below it where the leaves part
-    const k = rnd();
-    g.fillStyle = `rgb(${196 + k * 44},${156 + k * 36},${86 + k * 28})`;
-    g.fillRect(0, y, 64, 3);
-    g.fillStyle = `rgba(${52 + rnd() * 30},${32 + rnd() * 18},14,${0.55 + rnd() * 0.35})`;
-    g.fillRect(0, y + 3, 64, 1 + (rnd() < 0.3 ? 1 : 0));
-    r.fillStyle = "rgb(255,215,40)";
-    r.fillRect(0, y + 3, 64, 2);
-  }
-  // rubbed patches where the paper shows through the gilt
-  for (let i = 0; i < 26; i++) {
-    const x = rnd() * 64;
-    const y = rnd() * 512;
-    g.fillStyle = `rgba(214,190,140,${0.15 + rnd() * 0.25})`;
-    g.fillRect(x, y, 6 + rnd() * 20, 2 + rnd() * 10);
-  }
-  const make = (c, srgb) => {
-    const t = new THREE.CanvasTexture(c);
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    return t;
-  };
-  return { map: make(cc, true), orm: make(cr, false) };
+  if (fresh) geo.setIndex(idx);
+  position.needsUpdate = uv.needsUpdate = true;
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
 }
 
 // The reader's eye adapts to the candle. The light on the pages (room.js: the key, the glow and
@@ -455,93 +401,304 @@ function coverMaps(art, title, subtitle) {
   return { map: tex(cA, true), normal: tex(cN, false), orm: tex(cO, false) };
 }
 
-// Ornate brass corner piece: corner at the origin, legs along +x and +y (world +x and -z).
-function cornerShape(L) {
-  const s = new THREE.Shape();
-  s.moveTo(0, 0);
-  s.lineTo(L, 0);
-  s.quadraticCurveTo(L * 1.0, L * 0.16, L * 0.8, L * 0.2);
-  s.quadraticCurveTo(L * 0.6, L * 0.2, L * 0.56, L * 0.32);
-  s.quadraticCurveTo(L * 0.62, L * 0.5, L * 0.48, L * 0.48);
-  s.quadraticCurveTo(L * 0.5, L * 0.62, L * 0.32, L * 0.56);
-  s.quadraticCurveTo(L * 0.2, L * 0.6, L * 0.2, L * 0.8);
-  s.quadraticCurveTo(L * 0.16, L * 1.0, 0, L);
-  s.closePath();
-  // a small pierced hole near the inner tip
-  const hole = new THREE.Path();
-  hole.absellipse(L * 0.35, L * 0.35, L * 0.045, L * 0.045, 0, Math.PI * 2, true);
-  s.holes.push(hole);
-  return s;
-}
-function plateGeometry(shape, depth) {
-  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: BEVEL, bevelSize: 0.0022, bevelSegments: 2, curveSegments: 10 });
-  // shape (x, y) -> world (x, -z), extrusion -> +y, bottom on y = 0
-  g.rotateX(-Math.PI / 2);
-  g.computeBoundingBox();
-  g.translate(0, -g.boundingBox.min.y, 0);
-  g.computeVertexNormals();
-  return g;
+// ---------- the binding ----------
+// Colours, relief and finish of these surfaces are baked in Blender (prototypes/book/blender); the
+// shaders below hold what a bake cannot: how each metal and hide answers the one candle.
+
+// a material with its occlusion, roughness and metalness in one map
+const ormMat = (set, extra = {}) =>
+  new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normal, roughnessMap: set.orm, metalnessMap: set.orm, roughness: 1, metalness: 1, ...extra });
+
+// The calf of the boards' edges: dark, rubbed pale at the corners and along the arrises, tooled with
+// a line on each edge. Its grain is the leather scan's, laid along the edge.
+function calfMaterial(L) {
+  const mat = new THREE.MeshStandardMaterial({ map: L.map, normalMap: L.normal, normalScale: new THREE.Vector2(0.32, 0.32), roughnessMap: L.rough, roughness: 0.83, metalness: 0 });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = "varying vec4 vBoard;\n" + shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\nvBoard = vec4(position, sign(dot(modelMatrix[3].xyz - vec3(0.0, 0.0825, 0.0), modelMatrix[0].xyz)) * position.x);"
+    );
+    shader.fragmentShader = "varying vec4 vBoard;\n" + shader.fragmentShader
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        float y = vBoard.y * 1000.0;
+        vec2 uv = mat2(0.8, 0.6, -0.6, 0.8) * vec2(vBoard.x + vBoard.z, vBoard.y) * 1.76;
+        float grain = texture2D(map, fract(uv)).r;
+        float tooth = texture2D(roughnessMap, fract(uv * 0.47)).g;
+        float corner = max(0.535 - abs(vBoard.x), 0.748 - abs(vBoard.z));
+        float scrape = exp(-34.0 * abs(corner - 0.147 + 0.018 * (tooth - 0.5)));
+        float worn = smoothstep(6.0, 15.0, abs(y) + 1.8 * tooth) * (0.09 + scrape * (0.37 + 3.0 * grain));
+        float roll = y + 0.44 * (tooth - 0.5);
+        float tooling = 0.12 * exp(-abs(roll - 6.0)) - 0.08 * exp(-abs(roll - 4.0));
+        vec3 calf = mix(vec3(0.079, 0.022, 0.008), vec3(0.34, 0.14, 0.042), clamp(worn + tooling + scrape * tooth * 0.25, 0.0, 1.0));
+        // the hinge, out of sight, does not rub against the desk
+        calf *= mix(vec3(0.16, 0.12, 0.1), vec3(1.0), smoothstep(-0.535, -0.516, vBoard.w));
+        float nap = 0.54 + grain * 3.1 + tooth * 0.33;
+        float bounce = smoothstep(6.0, 14.0, abs(y));
+        totalEmissiveRadiance = calf * nap * 0.26 + vec3(0.008, 0.004, 0.002) + vec3(0.003, 0.004, 0.004) * bounce;
+        diffuseColor.rgb = calf * nap;`
+      )
+      .replace("#include <normal_fragment_maps>", "#define vNormalMapUv fract(uv)\n#include <normal_fragment_maps>\n#undef vNormalMapUv");
+  };
+  mat.customProgramCacheKey = () => "board-calf";
+  return mat;
 }
 
-export function createBook({ tex }) {
-  const root = new THREE.Group();
-  root.name = "book";
+// The mark each fitting leaves in the hide it is nailed to: pressed in and dark round its outline,
+// read from the spare margin of the fittings' own occlusion map. `front`: the cover, else the
+// inside of a board.
+function pressFittings(shader, orm, front) {
+  shader.uniforms.uDie = { value: orm };
+  shader.fragmentShader = "uniform sampler2D uDie;\n" + shader.fragmentShader.replace(
+    "#include <map_fragment>",
+    `#include <map_fragment>
+    vec2 p = vec2((1.0 - vMapUv.x) * 1058.0 + 6.0, abs(vMapUv.y - 0.5) * 1484.0);
+    float edge = 748.0 - p.y;
+    bool corner = ${front ? "p.x + edge < 283.0" : "min(p.x, edge) < 53.0 && max(p.x, edge) < 205.0"};
+    if (corner || (p.x < ${front ? "104.0" : "52.0"} && p.y < 70.0)) {
+      vec2 uv = corner ? ${front ? "vec2(168.0 + 0.432 * (p.x - edge), 241.0 + 0.36 * (p.x + edge))" : "vec2(10.0 + p.x, 10.0 + edge)"}
+                       : ${front ? "vec2(222.0, 82.0)" : "vec2(280.0, 215.0)"} + p;
+      float press = texture2D(uDie, vec2(uv.x / 336.0, 1.0 - uv.y / 340.0)).r;
+      diffuseColor.rgb *= mix(0.16, 1.0, smoothstep(0.18, 0.84, press));
+    }`
+  );
+  // the gilt rule inside the boards runs through the plates' two trefoils: bare recessed hide in
+  // their sockets, its shine too
+  if (!front) shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <opaque_fragment>",
+    `vec2 leg = vec2(min(p.x, edge), max(p.x, edge));
+    float socket = 1.0 - smoothstep(17.0, 25.0, length(leg - vec2(22.0, 97.0)));
+    outgoingLight = mix(outgoingLight, vec3(0.044, 0.014, 0.005) + 0.1 * outgoingLight, socket);
+    #include <opaque_fragment>`
+  );
+}
 
-  // ----- materials -----
-  const L = tex.leather;
-  const leatherMat = new THREE.MeshStandardMaterial({
-    color: 0x7a5a4a,
-    map: L.map,
-    normalMap: L.normal,
-    normalScale: new THREE.Vector2(0.8, 0.8),
-    roughnessMap: L.rough,
-    roughness: 0.85,
-    metalness: 0.0,
-  });
-  const ormMat = (set, extra = {}) =>
-    new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normal, roughnessMap: set.orm, metalnessMap: set.orm, roughness: 1, metalness: 1, ...extra });
-  const boardInMat = ormMat(tex.boardIn);
-  // the back faces the candle square-on while the boards catch it at a glancing angle, so its
-  // leather (not its gilt) is toned down to read as the same hide as the covers. The back is one
-  // sheet seen from both sides: its faces turned into the book (front-facing; the strip under the
-  // fold of an open book, seen through the gap between the leaves as the cover lands) are the
-  // spine's lining, not the tooled hide: a plain warm brown linen, matte, with only the faintest
-  // mottle (the strip is a few px wide: no weave fine enough to shimmer), without the gilt's bumps
-  const spineMat = ormMat(tex.spine, { side: THREE.DoubleSide });
-  spineMat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
+// The tooled cover: calf with gold leaf pressed into it and painted flowers. The leaf folds over the
+// sloping walls of each impression: one broad lobe along the grain, a finer one on its bed, so the
+// gold catches the candle as the camera or the board moves. The title is stamped into the same maps
+// (coverMaps), its leaf brighter. `die`: the fittings' map, when they are on the book.
+function coverMaterial(die) {
+  const mat = ormMat({ map: null, normal: null, orm: null }, { normalScale: new THREE.Vector2(1.12, 1.12) });
+  mat.onBeforeCompile = (shader) => {
+    if (die) pressFittings(shader, die, true);
+    shader.vertexShader = "varying vec3 vAcross;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvAcross = -modelViewMatrix[0].xyz;");
+    shader.fragmentShader = "varying vec3 vAcross;\n" + shader.fragmentShader
       .replace(
         "#include <metalnessmap_fragment>",
         `#include <metalnessmap_fragment>
-        diffuseColor.rgb *= mix(vec3(0.62, 0.55, 0.49), vec3(1.0), smoothstep(0.3, 0.7, metalnessFactor));
+        float foil = smoothstep(0.07, 0.88, metalnessFactor);
+        float title = 1.0 - smoothstep(0.97, 1.08, length((vMapUv - vec2(0.5, 0.545)) / vec2(0.24, 0.109)));
+        float coat = texelMetalness.r;
+        float petal = (1.0 - foil) * smoothstep(0.064, 0.22, max(diffuseColor.b, diffuseColor.r));
+        diffuseColor.rgb *= mix(vec3(0.69, 0.88, 1.04), vec3(1.0), foil);`
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        `vec3 candle = normalize(pointLights[0].position - geometryPosition);
+        vec3 halfRay = normalize(candle + geometryViewDir);
+        float facet = dot(normal - nonPerturbedNormal, vAcross);
+        float slope = dot(halfRay, vAcross) - 0.16 * facet;
+        float lip = (slope + 0.664) / (0.029 + 0.045 * roughnessFactor);
+        float bottom = slope / 0.18;
+        float reflection = (exp(-lip * lip) + 0.74 * exp(-bottom * bottom)) * pointLights[0].color.r * 0.24;
+        float shine = mix(0.079 + 1.16 * reflection, 0.94 + 0.27 * reflection, title);
+        vec3 leaf = vec3(1.0, 0.486, 0.124) * shine * mix(0.10, 1.0, diffuseColor.r);
+        leaf *= clamp(1.38 - roughnessFactor, 0.54, 1.2);
+        outgoingLight /= 1.0 + outgoingLight.r * 0.56;
+        outgoingLight = outgoingLight * (1.0 - 0.42 * foil) + leaf * foil;
+        // the foliage between the inner fillet and the title is quieter; the beaded border and the
+        // title keep the full gold
+        vec2 inset = min(vMapUv, 1.0 - vMapUv) * vec2(1058.0, 1484.0);
+        vec2 type = abs(vMapUv - vec2(0.5, 0.545)) / vec2(0.23, 0.11);
+        float field = smoothstep(64.0, 73.0, min(inset.x, inset.y)) * smoothstep(1.0, 1.09, max(type.x, type.y));
+        outgoingLight *= mix(vec3(1.0), vec3(0.53, 0.395, 0.27), field * smoothstep(0.03, 0.6, foil));
+        outgoingLight += diffuseColor.rgb * petal * 0.35 * field;
+        outgoingLight *= coat;
+        outgoingLight /= 1.0 + max(0.0, outgoingLight.r - 1.0) * 0.39;
+        #include <opaque_fragment>`
+      );
+  };
+  mat.customProgramCacheKey = () => `tooled-cover-${Boolean(die)}`;
+  // the tooled cover lies 0.4 mm off the board's face: from the far, steep opening view of a
+  // phone held upright that is under the depth buffer's resolution, and the bare board showed
+  // through it in patches; pulled forward in depth it always wins
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -1;
+  mat.polygonOffsetUnits = -4;
+  return mat;
+}
+
+// The back is one sheet seen from both sides: outside, tooled calf over the cords; its faces turned
+// into the book (front-facing; the strip under the fold of an open book, seen through the gap
+// between the leaves as the cover lands) are the lining: a plain warm brown linen, matte, with only
+// the faintest mottle (the strip is a few px wide: no weave fine enough to shimmer).
+function spineMaterial(set) {
+  // (the calf is on the reverse of the sheet: the negative scale keeps the tool marks recessed when
+  // three.js flips the tangent frame to face the camera)
+  const mat = ormMat(set, { side: THREE.DoubleSide, normalScale: new THREE.Vector2(-1.06, -1.06) });
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif (gl_FrontFacing) roughnessFactor = 0.92;")
+      .replace(
+        "#include <metalnessmap_fragment>",
+        `#include <metalnessmap_fragment>
         if (gl_FrontFacing) {
           float mottle = sin(vMapUv.y * 37.0 + 1.3) * sin(vMapUv.x * 9.0 + vMapUv.y * 5.0);
           diffuseColor.rgb = vec3(0.12, 0.078, 0.05) * (1.0 + 0.06 * mottle);
           metalnessFactor = 0.0;
         }`
       )
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif (gl_FrontFacing) roughnessFactor = 0.92;")
-      .replace("#include <normal_fragment_maps>", "vec3 liningNormal = normal;\n#include <normal_fragment_maps>\nif (gl_FrontFacing) normal = liningNormal;");
+      .replace("#include <normal_fragment_maps>", "vec3 liningNormal = normal;\n#include <normal_fragment_maps>\nif (gl_FrontFacing) normal = liningNormal;")
+      .replace(
+        "#include <opaque_fragment>",
+        `if (gl_FrontFacing) outgoingLight *= 0.11;
+        else {
+          // the candle's reflection crosses the rounded back as the board lifts; the leaf in the bed
+          // of a tool mark and on its lip sees a different half-angle
+          vec3 candle = normalize(pointLights[0].position - geometryPosition);
+          vec3 halfRay = normalize(candle + geometryViewDir);
+          float spec = max(0.0, dot(halfRay, normal));
+          float glint = pow(spec, 46.0) * pointLights[0].color.r * 0.135;
+          vec3 leaf = vec3(1.0, 0.486, 0.124) * (0.185 + glint) * (1.36 - roughnessFactor);
+          outgoingLight *= mix(vec3(0.59, 0.68, 1.12), vec3(0.49), metalnessFactor);
+          // a little of the oak's bounce reaches the underside of the calf
+          outgoingLight += diffuseColor.rgb * (1.0 - metalnessFactor) * 0.108;
+          outgoingLight /= 1.0 + outgoingLight.r * 0.83;
+          outgoingLight = (outgoingLight + leaf * metalnessFactor) * texelMetalness.r;
+        }
+        #include <opaque_fragment>`
+      );
   };
-  spineMat.customProgramCacheKey = () => "spine-leather";
-  const coverMat = ormMat({ map: null, normal: null, orm: null });
-  // the tooled cover lies 0.4 mm off the board's face: from the far, steep opening view of a
-  // phone held upright that is under the depth buffer's resolution, and the bare board showed
-  // through it in patches; pulled forward in depth it always wins
-  coverMat.polygonOffset = true;
-  coverMat.polygonOffsetFactor = -1;
-  coverMat.polygonOffsetUnits = -4;
-  const edge = edgeTextures();
-  const edgeMat = new THREE.MeshStandardMaterial({ map: edge.map, roughnessMap: edge.orm, metalnessMap: edge.orm, roughness: 0.85, metalness: 1, side: THREE.DoubleSide });
-  edgeMat.userData.envBoost = 1.7; // gilt edges mirror the warm room even where the candle cannot reach
-  const B = tex.brass;
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd8ae62, map: B.map, roughnessMap: B.rough, roughness: 1.35, metalness: 1.0 });
+  mat.customProgramCacheKey = () => "corded-spine";
+  return mat;
+}
+
+// The gilded edges of the leaves, rubbed where the paper shows through.
+function edgeMaterial(set, env) {
+  const mat = ormMat(set, {
+    aoMap: set.orm, normalScale: new THREE.Vector2(0.92, 0.92), side: THREE.DoubleSide, envMap: env, envMapIntensity: 0.82,
+    emissiveMap: set.map, emissive: 0x806250, emissiveIntensity: 0.44,
+  });
+  // the leaves' lines are averaged out before their spacing goes below two pixels (no shimmer);
+  // the folds of the gatherings stay, even at the reading camera
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <normal_fragment_maps>",
+      `vec3 foldNormal = normal;
+      #include <normal_fragment_maps>
+      normal = normalize(mix(normal, foldNormal, smoothstep(0.34, 0.61, 70.0 * fwidth(vMapUv.y))));`
+    );
+  };
+  mat.customProgramCacheKey = () => "leaf-edges";
+  return mat;
+}
+
+// The fittings' cast latten, nailed through the hide. `outer`: the plates on the outside of the
+// front board, polished by handling. `flame`: where the candle burns.
+function lattenMaterial(set, env, flame, outer) {
+  const mat = ormMat(set, { aoMap: set.orm, normalScale: new THREE.Vector2(1.18, -1.18), envMap: env, envMapIntensity: outer ? 0.89 : 1, side: THREE.DoubleSide });
+  if (outer) mat.defines.OUTER_PLATE = 1;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uFlame = { value: flame };
+    // vStud: the plate's own plane round the boss (xy), the height over the plate (z), how near the
+    // flame is (w). vTurn: 1 on the inside of a front board standing or lying closed
+    shader.vertexShader = "uniform vec3 uFlame;\nvarying vec4 vStud;\nvarying float vTurn;\n" + shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+      vec3 local = position;
+      vTurn = smoothstep(0.1, 0.8, -modelMatrix[1].y) * step(0.5, abs(modelMatrix[3].z));
+      #ifdef OUTER_PLATE
+        local /= vec3(1.25, 2.0, 1.25);
+      #endif
+      vStud.xyz = vec3((mat3(modelMatrix) * (local - vec3(0.028, 0.0, -0.028))).xz, local.y);
+      vStud.w = 1.0 - smoothstep(0.05, 2.1, distance(uFlame.xz, (modelMatrix * vec4(position, 1.0)).xz));
+      if (abs(modelMatrix[3].z) < 0.5) vStud.xz = vec2(1.0); // no boss at mid fore-edge (the clasp)`
+    );
+    shader.fragmentShader = "varying vec4 vStud;\nvarying float vTurn;\n" + shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `// the candle's reflection softened on the broad faces; angled rims and polished heads keep a
+      // small strong glint
+      float brass = smoothstep(0.3, 0.72, metalnessFactor);
+      float patina = smoothstep(0.30, 0.48, roughnessFactor);
+      vec3 latten = outgoingLight * mix(vec3(1.0, 1.24, 1.25), vec3(0.36, 0.6, 0.7), vStud.w);
+      latten /= 1.0 + 1.8 * latten.r * patina;
+      latten += diffuseColor.rgb * ambientOcclusion * vec3(0.072, 0.112, 0.17);
+      outgoingLight = mix(outgoingLight, mix(latten, vec3(latten.r), 0.061), brass);
+      #ifdef OUTER_PLATE
+        outgoingLight *= vec3(0.97, 0.86, 0.68) * mix(0.65, 1.0, ambientOcclusion);
+      #endif
+      // the deep return round each board's edge reflects the oak below it
+      outgoingLight *= mix(vec3(1.05, 0.74, 0.62), vec3(1.0), smoothstep(-0.012, 0.001, vStud.z));
+      // on the closed cover the inside skirt turns upwards: the burnished arris faces the room, the
+      // lower bend sees only the dark leaves
+      float wrap = vTurn * (1.0 - smoothstep(-0.003, 0.0, vStud.z));
+      float roll = smoothstep(0.009, 0.026, -vStud.z);
+      outgoingLight *= mix(vec3(1.0), vec3(0.19, 0.13, 0.09) + vec3(0.86, 1.08, 1.23) * roll, wrap);
+      // the boss's own shadow, close to its socket (the key light's normal bias is nearly as deep as
+      // a whole boss, so its shadow map lets it go), on the plate only
+      float d = length(vStud.xy - vec2(0.010, 0.006));
+      outgoingLight *= 0.42 + 0.58 * max(smoothstep(0.018, 0.028, d), smoothstep(0.0036, 0.005, vStud.z));
+      // the hottest grazing glints near the flame's own, less coloured reflection
+      float peak = max(outgoingLight.r, outgoingLight.g);
+      float excess = max(0.0, peak - 0.56);
+      float glint = excess / (0.94 + excess);
+      outgoingLight = mix(outgoingLight, vec3(peak), 0.32 * glint);
+      outgoingLight *= (min(0.56, peak) + 0.94 * glint) / max(0.0001, peak);
+      #include <opaque_fragment>`
+    );
+  };
+  mat.customProgramCacheKey = () => "latten";
+  return mat;
+}
+
+// The clasp's tongue, fastened over the closed book: as the cover starts to lift its keeper lifts it
+// off its seat, then the strap swings out on the bottom pin. The bend stays in the leather between
+// the pin and the shoe. Returns its pose for a cover angle (-PI closed .. 0 open).
+function claspTongue(mesh, reduced) {
+  mesh.position.x += 0.008;
+  mesh.position.y -= 0.009;
+  const p = mesh.geometry.attributes.position;
+  const lifted = p.clone();
+  for (let i = 0; i < p.count; i++) {
+    const u = THREE.MathUtils.clamp((-p.getX(i) - 0.007) / 0.079, 0, 1);
+    lifted.setXY(i, p.getX(i) - 0.009 * u, p.getY(i) + 0.004 * Math.sin(u * Math.PI));
+  }
+  mesh.geometry.morphAttributes.position = [lifted];
+  mesh.updateMorphTargets();
+  const ss = THREE.MathUtils.smoothstep;
+  return (angle) => {
+    // the share of the cover's ease already run (its cubic start, inverted): no time of its own, so
+    // closing the cover, or scrubbing it, takes the same path back. Reduced motion: shut or undone
+    const d = reduced ? Number(angle > -Math.PI) : Math.cbrt(angle + Math.PI);
+    mesh.rotation.z = THREE.MathUtils.lerp(Math.PI / 2, 0.024, ss(d, 0.07, 0.63));
+    mesh.morphTargetInfluences[0] = ss(d, 0, 0.099) * (1 - ss(d, 0.19, 0.44));
+  };
+}
+
+// `fittings`: the model of the cast fittings (made/binding.glb), or null when it did not come: a book
+// without them, its hide unmarked. `env`: the environment they mirror, `flame`: where the candle
+// burns, `reduced`: reduced motion.
+export function createBook({ tex, fittings, env, flame, reduced = false }) {
+  const root = new THREE.Group();
+  root.name = "book";
+
+  // ----- materials -----
+  const calfMat = calfMaterial(tex.leather);
+  const boardInMat = ormMat(tex.boardIn);
+  if (fittings) {
+    boardInMat.onBeforeCompile = (shader) => pressFittings(shader, tex.latten.orm, false);
+    boardInMat.customProgramCacheKey = () => "board-inside";
+  }
+  const spineMat = spineMaterial(tex.spine);
+  const coverMat = coverMaterial(fittings && tex.latten.orm);
+  const edgeMat = edgeMaterial(tex.edges, env);
 
   // ----- boards -----
   const boardW = W + SQUARE + HINGE;
   const boardD = D + SQUARE * 2;
   const boardGeo = new RoundedBoxGeometry(boardW, BT, boardD, 2, RAD);
-  const rightBoard = new THREE.Mesh(boardGeo, leatherMat);
+  const rightBoard = new THREE.Mesh(boardGeo, calfMat);
   rightBoard.position.set(boardW / 2, BT / 2, 0);
   rightBoard.castShadow = rightBoard.receiveShadow = true;
   root.add(rightBoard);
@@ -554,7 +711,7 @@ export function createBook({ tex }) {
   const leftSide = new THREE.Group();
   leftSide.position.set(0, -yA, 0);
   leftPivot.add(leftSide);
-  const leftBoard = new THREE.Mesh(boardGeo, leatherMat);
+  const leftBoard = new THREE.Mesh(boardGeo, calfMat);
   leftBoard.position.set(-(boardW / 2), BT / 2, 0);
   leftBoard.castShadow = leftBoard.receiveShadow = true;
   leftSide.add(leftBoard);
@@ -581,125 +738,90 @@ export function createBook({ tex }) {
   coverPlane.position.set(-(boardW / 2), -0.0004, 0);
   leftSide.add(coverPlane);
 
-  // ----- brass: corner pieces at the fore-edge corners, and a clasp at mid fore-edge -----
-  const CL = 0.15;
-  const plate = plateGeometry(cornerShape(CL), CORNER_T);
-  const bossGeo = new THREE.SphereGeometry(0.014, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-  // a strip folded round the board edge along each leg
-  // (local frame: board interior at x > 0, z < 0)
-  const wrapX = new THREE.BoxGeometry(CL * 0.98, BT + 0.007, 0.0035);
-  wrapX.translate(CL * 0.49, BT / 2, 0.0012);
-  const wrapZ = new THREE.BoxGeometry(0.0035, BT + 0.007, CL * 0.98);
-  wrapZ.translate(-0.0012, BT / 2, -CL * 0.49);
-  function cornerPiece(withOutside) {
-    const g = new THREE.Group();
-    const top = new THREE.Mesh(plate, brassMat);
-    top.position.y = BT;
-    const boss = new THREE.Mesh(bossGeo, brassMat);
-    boss.position.set(CL * 0.17, BT + 0.003, -CL * 0.17);
-    boss.scale.y = 0.55;
-    g.add(top, boss, new THREE.Mesh(wrapX, brassMat), new THREE.Mesh(wrapZ, brassMat));
-    if (withOutside) {
-      const under = new THREE.Mesh(plate, brassMat);
-      under.scale.y = -1;
-      const boss2 = boss.clone();
-      boss2.position.y = -0.003;
-      boss2.scale.y = -0.55;
-      g.add(under, boss2);
+  // ----- fittings: corner plates at the fore-edge corners, and a clasp at mid fore-edge -----
+  // Low ones inside the boards, tall bosses on the front board's outside only: that board lies face
+  // down under the open book, so its plates are left out before they would reach the desk.
+  const outside = new THREE.Group();
+  leftSide.add(outside);
+  let swingClasp = null;
+  if (fittings) {
+    const inner = lattenMaterial(tex.latten, env, flame, false);
+    const outer = lattenMaterial(tex.latten, env, flame, true);
+    // side: the board's fore-edge (+1 right, -1 left); end: head (-1) or tail
+    const fit = (type, parent, side, end = 1) => {
+      const out = parent === outside;
+      const mesh = new THREE.Mesh(fittings.getObjectByName(type).geometry, out ? outer : inner);
+      mesh.name = type;
+      mesh.position.set(side * boardW, out ? 0 : BT, type === "Corner" || type === "Outside" ? (end * boardD) / 2 : 0);
+      mesh.scale.set(-side, out ? -1 : 1, end);
+      mesh.castShadow = mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    };
+    for (const end of [-1, 1]) {
+      fit("Corner", root, 1, end);
+      fit("Corner", leftSide, -1, end);
+      fit("Outside", outside, -1, end);
     }
-    g.traverse((o) => {
-      if (o.isMesh) o.castShadow = true;
-    });
-    return g;
+    fit("Pin", leftSide, -1);
+    fit("Catch", outside, -1);
+    fit("Strap", root, 1);
+    swingClasp = claspTongue(fit("Tongue", root, 1), reduced);
   }
-  // board-local corner frames: (x of the fore-edge, z of head/tail, rotation so legs point inwards)
-  function addCorners(parent, xEdge, sideSign, withOutside) {
-    for (const sz of [-1, 1]) {
-      const c = cornerPiece(withOutside);
-      c.position.set(xEdge, 0, sz * boardD / 2);
-      // legs: one along the fore-edge (towards the middle), one along head/tail (towards the spine)
-      c.scale.set(-sideSign, 1, sz);
-      parent.add(c);
-    }
-  }
-  addCorners(root, boardW, 1, false);
-  addCorners(leftSide, -boardW, -1, true);
 
-  // clasp: an ornate plate on the board with hinge knuckles standing out past the fore-edge
-  const claspShape = new THREE.Shape();
-  claspShape.moveTo(0, -0.07);
-  claspShape.lineTo(0.03, -0.07);
-  claspShape.quadraticCurveTo(0.075, -0.05, 0.09, -0.015);
-  claspShape.quadraticCurveTo(0.11, 0, 0.09, 0.015);
-  claspShape.quadraticCurveTo(0.075, 0.05, 0.03, 0.07);
-  claspShape.lineTo(0, 0.07);
-  claspShape.closePath();
-  const claspPlate = plateGeometry(claspShape, CLASP_T);
-  const knuckle = new THREE.CylinderGeometry(0.0085, 0.0085, 0.038, 16);
-  knuckle.rotateX(Math.PI / 2);
-  const pin = new THREE.SphereGeometry(0.009, 12, 8);
-  function clasp(withOutside) {
-    const g = new THREE.Group();
-    const p = new THREE.Mesh(claspPlate, brassMat);
-    p.position.y = BT;
-    p.rotation.y = Math.PI; // plate extends inwards from the fore-edge
-    g.add(p);
-    if (withOutside) {
-      const q = new THREE.Mesh(claspPlate, brassMat);
-      q.scale.y = -1;
-      q.rotation.y = Math.PI;
-      g.add(q);
-    }
-    for (const z of [-0.046, 0, 0.046]) {
-      const k = new THREE.Mesh(knuckle, brassMat);
-      k.position.set(0.006, BT / 2, z);
-      g.add(k);
-    }
-    const b = new THREE.Mesh(pin, brassMat);
-    b.position.set(-0.045, BT + 0.003, 0);
-    b.scale.y = 0.5;
-    g.add(b);
-    g.traverse((o) => {
-      if (o.isMesh) o.castShadow = true;
-    });
-    return g;
-  }
-  const claspR = clasp(false);
-  claspR.position.set(boardW, 0, 0);
-  root.add(claspR);
-  const claspL = clasp(true);
-  claspL.position.set(-boardW, 0, 0);
-  claspL.scale.x = -1;
-  leftSide.add(claspL);
-
-  // ----- spine: leather over a rounded back with raised bands, tooled in gold -----
+  // ----- spine: calf drawn over a rounded back and five cords, tooled in gold -----
+  // Rows across the back, close together over each cord (CORD: offset along the book and rise over
+  // the back, in thousandths of the board's length and of a unit), so the hide dips on either side of
+  // it, with slopes that match, and the mesh's normals stay continuous as the back flexes.
+  const CORD = [[-25, 0], [-19, -1.2], [-15, 1], [-10, 8.2], [-3, 12.4], [3, 12.4], [10, 8.2], [15, 1], [19, -1.2], [25, 0]];
+  const depth = 1000 * boardD;
   const spineN = 18;
-  const zRows = [];
-  for (let j = 0; j <= 24; j++) zRows.push(j / 24);
-  for (const b of SPINE_BANDS) for (const d of [-0.016, -0.011, -0.006, 0, 0.006, 0.011, 0.016]) zRows.push(b + d);
-  zRows.sort((a, b) => a - b);
-  const nZ = zRows.length;
-  const bump = zRows.map((v) => {
-    let k = 0;
-    for (const b of SPINE_BANDS) {
-      const d = Math.abs(v - b) / 0.0135;
-      if (d < 1) k = Math.max(k, 0.5 + 0.5 * Math.cos(Math.PI * d));
+  const zRows = [0.012, 0.024];
+  const bump = [0, 0];
+  CORDS.forEach((cord, i) => {
+    zRows.push(((CORDS[i - 1] ?? 0) + cord) / 2);
+    bump.push(0);
+    for (const [offset, height] of CORD) {
+      zRows.push(cord + offset / depth);
+      bump.push(height / 7.5);
     }
-    return k;
   });
+  zRows.push((CORDS.at(-1) + 1) / 2, 0.976, 0.988);
+  bump.push(0, 0, 0);
+  const nZ = zRows.length;
+  // past both ends the hide rolls over a cord and turns back into the hollow by the leaves (CAP: how
+  // far in from the end, how high over the back, in thousandths)
+  const CAP = [[13, 1], [9, 4], [5, 4.6], [2, 3], [0.6, 0], [1, -4], [4, -9], [9, -11], [25, -12], [56, -12]];
+  const stride = spineN + 1;
+  const capRow = (end, j) => (nZ + (end < 0 ? 0 : CAP.length) + j) * stride;
   const spineGeo = new THREE.BufferGeometry();
-  spineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array((spineN + 1) * nZ * 3), 3));
-  const sUv = [];
-  for (let j = 0; j < nZ; j++) for (let i = 0; i <= spineN; i++) sUv.push(i / spineN, 1 - zRows[j]);
-  spineGeo.setAttribute("uv", new THREE.Float32BufferAttribute(sUv, 2));
+  const spineRows = nZ + 2 * CAP.length;
+  spineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(spineRows * stride * 3), 3));
+  const spineUv = new THREE.BufferAttribute(new Float32Array(spineRows * stride * 2), 2);
+  spineGeo.setAttribute("uv", spineUv);
+  for (let j = 0; j < nZ; j++) for (let i = 0; i <= spineN; i++) spineUv.setXY(j * stride + i, i / spineN, 1 - zRows[j]);
   const sIdx = [];
   for (let j = 0; j < nZ - 1; j++) {
     for (let i = 0; i < spineN; i++) {
-      const a = j * (spineN + 1) + i;
-      const b = a + 1;
-      const c = a + spineN + 1;
-      const d = c + 1;
-      sIdx.push(a, b, c, b, d, c);
+      const a = j * stride + i;
+      const c = a + stride;
+      sIdx.push(a, a + 1, c, a + 1, c + 1, c);
+    }
+  }
+  for (const end of [-1, 1]) {
+    let last = end < 0 ? 0 : (nZ - 1) * stride;
+    for (let j = 0; j < CAP.length; j++) {
+      const row = capRow(end, j);
+      // (the return ends inside the first fillet, so it stays plain)
+      const inset = j < 5 ? 0.009 - 0.002 * j : (2 + 0.4 * CAP[j][0]) / depth;
+      for (let i = 0; i <= spineN; i++) {
+        spineUv.setXY(row + i, i / spineN, 0.5 - end * (0.5 - inset));
+        if (i === spineN) continue;
+        const a = i + (end < 0 ? row : last);
+        const b = i + (end < 0 ? last : row);
+        sIdx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+      last = row;
     }
   }
   spineGeo.setIndex(sIdx);
@@ -719,7 +841,7 @@ export function createBook({ tex }) {
       const t = i / spineN;
       P.set((1 - t) * (1 - t) * pr.x + 2 * (1 - t) * t * ctrl.x + t * t * pl.x, (1 - t) * (1 - t) * pr.y + 2 * (1 - t) * t * ctrl.y + t * t * pl.y);
       T.set(2 * (1 - t) * (ctrl.x - pr.x) + 2 * t * (pl.x - ctrl.x), 2 * (1 - t) * (ctrl.y - pr.y) + 2 * t * (pl.y - ctrl.y)).normalize();
-      // outward normal of the back; bands stand out only across the rounded back of a closed book
+      // outward normal of the back; the cords stand out only across the rounded back of a closed book
       const lift = 0.0075 * closed * Math.pow(Math.sin(Math.PI * t), 0.6);
       for (let j = 0; j < nZ; j++) {
         const k = (j * (spineN + 1) + i) * 3;
@@ -729,7 +851,32 @@ export function createBook({ tex }) {
         p[k + 2] = -boardD / 2 + zRows[j] * boardD;
       }
     }
-    if (import.meta.env.DEV) root.userData.binding.turnBack?.(p, closed);
+    // the caps follow the end rows: rolled over the cord while the book is shut, folded flat into the
+    // joint as it opens
+    const flat = 1 - THREE.MathUtils.smoothstep(closed, 0, 0.19);
+    for (const end of [-1, 1]) {
+      const start = (end < 0 ? 0 : nZ - 1) * stride;
+      for (let i = 0; i <= spineN; i++) {
+        const a = 3 * (start + Math.max(i - 1, 0));
+        const b = 3 * (start + Math.min(i + 1, spineN));
+        const k = 3 * (start + i);
+        const dx = p[b] - p[a];
+        const dy = p[b + 1] - p[a + 1];
+        const crown = Math.sin((i / spineN) * Math.PI);
+        for (let j = 0; j < CAP.length; j++) {
+          const [inward, height] = CAP[j];
+          const rise = height * (1 - flat) - flat * (BT * 1000 - 5 + 4.9 * crown) * Math.min(1, j / 6);
+          const at = capRow(end, j) + i;
+          const s = (0.001 * rise) / Math.hypot(dx, dy);
+          // (its grain keeps its scale as the hollow narrows to the width of the open joint)
+          spineUv.setX(at, 0.5 + (i / spineN - 0.5) * (1 - flat * 0.9));
+          p[at * 3] = p[k] - dy * s;
+          p[at * 3 + 1] = Math.max(0.0004, p[k + 1] + dx * s);
+          p[at * 3 + 2] = end * (boardD / 2 - 0.001 * inward);
+        }
+      }
+    }
+    spineUv.needsUpdate = true;
     spineGeo.attributes.position.needsUpdate = true;
     spineGeo.computeVertexNormals();
     spineGeo.computeBoundingSphere();
@@ -821,9 +968,6 @@ export function createBook({ tex }) {
   const sheetBackMat = leaves[0].backMat;
 
   const state = { hL: 0.01, hR: HT - 0.01, profL: null, profR: null };
-  if (import.meta.env.DEV) {
-    root.userData.binding = { leftBlock, rightBlock, leftBoard, innerR, brassMat, foreSlope, spine, spineN, zRows, bump, bands: SPINE_BANDS };
-  }
 
   function setThickness(hL, hR) {
     state.hL = hL;
@@ -832,11 +976,8 @@ export function createBook({ tex }) {
     state.profR = sideProfile(hR);
     writePage(rightPage.geometry, 1, state.profR);
     writePage(leftPage.geometry, -1, state.profL);
-    if (import.meta.env.DEV && root.userData.binding.rebuild) return root.userData.binding.rebuild();
-    rightBlock.geometry.dispose();
-    leftBlock.geometry.dispose();
-    rightBlock.geometry = blockGeometry(1, state.profR);
-    leftBlock.geometry = blockGeometry(-1, state.profL);
+    writeBlock(rightBlock, 1, state.profR);
+    writeBlock(leftBlock, -1, state.profL);
   }
 
   // Writes the sheet shape. e: 0 = resting on the right, 1 = resting on the left.
@@ -906,7 +1047,8 @@ export function createBook({ tex }) {
   function setCover(theta) {
     leftPivot.rotation.z = theta;
     updateSpine(theta);
-    if (import.meta.env.DEV) root.userData.binding.swing?.(theta);
+    outside.visible = theta < -0.064;
+    swingClasp?.(theta);
   }
   setCover(0);
 

@@ -14,8 +14,8 @@ bibles and the prompt builders; this log keeps the why.
   copy: the cover's ornament and the book's size stay, and the fittings are smaller and quieter inside
   the open book than outside it. Unchanged: page brightness and colours, no post-processing, the
   painted out-of-focus room. The gate: frame time within 10 % of the start, nothing more to download
-  before the book opens. The look is judged in the real scene before it spreads to the other props. Built behind the review
-  switch `look=made`: binding, cover, spine, ribbons, runner, inkwell, candle, vase, pot, goblet, apple,
+  before the book opens. The look is judged in the real scene before it spreads to the other props. Built first behind a
+  review switch: binding, cover, spine, ribbons, runner, inkwell, candle, vase, pot, goblet, apple,
   chest. Measured on the author's Mac against a control page: reading about 6 % more work per frame,
   the opening the same, 0.5 MB less before the book opens. The author then decided: it becomes
   the default; the clasp stays fastened on the closed book and lets go as the cover lifts; the letter,
@@ -82,6 +82,7 @@ bibles and the prompt builders; this log keeps the why.
   goblet and vase in full detail differ from the light ones only by 1024 px textures (about 600 KB
   after the book opens, for things under 200 px in the opening frame), and the chest is 1.16 MB.
   The author agreed to slim them, but only after the trailer, which shows them close up.
+  Superseded 2026-12-26: the made props replace them.
 
 - **2026-12-04: the desk and the chamber raised to the book's level.** Up close the desk and
   its props read as a game asset (tiled red-brown wood, 512 px props, the chest cut to 12 % of its

@@ -3,7 +3,7 @@ import sys
 import bpy
 import numpy as np
 from math import tau
-from proof import WORK, TARGET, PROP, material, render
+from proof import SMALL, WORK, TARGET, PROP, material, render
 from atlas import open_scene, join, bake, export, texture_data
 
 
@@ -154,7 +154,8 @@ def run_stage(stage,model,size):
             areas.append(abs((b-a).cross(c-a))*.5)
         print(TARGET,len(areas),'triangles, UV coverage',sum(areas))
         assert min(areas)>1e-12 and sum(areas)<1
-        assert len(areas)<={'goblet':4000,'apple':2500,'candle':6000,'brass_vase':4000,'brass_pot':3000}[PROP]
+        if PROP not in SMALL:
+            assert len(areas)<={'goblet':4000,'apple':2500,'candle':6000,'brass_vase':4000,'brass_pot':3000}[PROP]
         save('pairs.blend')
     elif stage in ('normal','ao','thickness','curvature','colour'):
         bake(stage)

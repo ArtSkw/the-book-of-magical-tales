@@ -24,15 +24,17 @@
 //       ids: e.g. T1,T3,A4 or T,A,orbit. VOID=0 renders plain frames (before/after pairs); EXTRA=
 //       'lang=pl&tier=low' is set on every query. Prints one line a frame and a total.
 //   node prototypes/capture.mjs blocked <base-url> [out-dir] [ids=all]
-//       the book must open whatever happens to a texture: every one of the desk's and the book's
-//       textures refused in turn (its name), then all of them (all), one never answered (hang),
-//       the pictures never answered (picture) and the fonts never answered (font). ids: e.g. desk_diff,hang. A frame of each is
+//       the book must open whatever happens to a file: every one of the desk's and the book's
+//       textures and models refused in turn (its name), the models' decoder (decoder), then all of
+//       them (all); one texture never answered (hang), the candle's model (hang-model), the decoder
+//       (hang-decoder), the pictures (picture) and the fonts (font). ids: e.g. desk_diff,hang. A frame of each is
 //       saved when out-dir is given ("-" = none). Exits 1 if the loader stayed up in any,
 //       or if a file was never asked for (nothing was tested).
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -307,13 +309,16 @@ async function voids(base, out, ids = "") {
   console.log(`total ${total} magenta px in ${set.length} frames`);
 }
 
-const TEXTURES = new URL("../public/assets/book3d/textures/", import.meta.url);
+const BOOK3D = fileURLToPath(new URL("../public/assets/book3d/", import.meta.url));
 async function blocked(base, out, ids = "") {
-  const files = readdirSync(TEXTURES).filter((f) => f.endsWith(".webp")).map((f) => f.slice(0, -5));
+  const files = ["textures", "made", "made/props"].flatMap((dir) => readdirSync(join(BOOK3D, dir)).filter((f) => /\.(webp|glb)$/.test(f)).map((f) => `/${dir}/${f}`));
   const cases = [
-    ...files.map((f) => [f, (url) => url.includes(`/textures/${f}.webp`), "refuse"]),
-    ["all", (url) => url.includes("/book3d/textures/"), "refuse"],
+    ...files.map((f) => [f.match(/(\w+)\.\w+$/)[1], (url) => url.includes(f), "refuse"]),
+    ["decoder", (url) => url.includes("meshopt_decoder"), "refuse"],
+    ["all", (url) => url.includes("/book3d/textures/") || url.includes("/book3d/made/"), "refuse"],
     ["hang", (url) => url.includes("/textures/desk_diff.webp"), "hang"],
+    ["hang-model", (url) => url.includes("/props/candle.glb"), "hang"],
+    ["hang-decoder", (url) => url.includes("meshopt_decoder"), "hang"],
     ["picture", (url) => url.includes("/assets/illustrations/"), "hang"],
     ["font", (url) => url.includes(".woff2"), "hang"],
   ].filter(([id]) => !ids || ids === "all" || ids.split(",").includes(id));

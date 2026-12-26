@@ -6,14 +6,16 @@ import { realpathSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import {prop, review, work, out} from './limits.mjs';
+import {prop, review, work, out, small} from './limits.mjs';
 
 const cli = createRequire(realpathSync(process.argv[2]));
 const sharp = cli('sharp');
 const run = Date.now();
 async function blender(stage) {
-  const name = `lt-${prop}-${run}-${stage}`;
-  const job = {blender:`prototypes/book/blender/props/${prop}.py`,args:[stage],timeout:95};
+  const name = `${prop in small?'sm':'lt'}-${prop}-${run}-${stage}`;
+  const job = prop in small ?
+    {scene:'props',blender:'prototypes/book/blender/props/small.py',args:[prop,stage],timeout:90} :
+    {blender:`prototypes/book/blender/props/${prop}.py`,args:[stage],timeout:95};
   const tmp = resolve(work,name+'.tmp');
   await writeFile(tmp,JSON.stringify(job));
   await rename(tmp,resolve(review,'jobs',name+'.json'));
@@ -22,7 +24,9 @@ async function blender(stage) {
     await sleep(1000);
     try {
       const result = JSON.parse(await readFile(resolve(review,'out',name+'.json'),'utf8'));
-      if (result.code!==0 || result.tail.includes('Traceback')) throw Error(result.tail);
+      const log = await readFile(resolve(review,'out',name+'.log'),'utf8');
+      if (result.code!==0 || log.includes('Traceback') || /^(\w+Error|Exception):/m.test(log))
+        throw Error(log.slice(-2600));
       console.log(name,result.seconds,'s');
       return;
     } catch (e) {

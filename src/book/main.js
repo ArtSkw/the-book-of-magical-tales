@@ -19,7 +19,6 @@
 //   turn=0.45           freeze a page turn at this progress (from `spread` to the next one)
 //   dir=-1              with turn: show the backwards turn instead
 //   introAt=1.8         freeze the intro at this time (seconds)
-//   look=made           preview the made look: binding, tooled cover, desk textiles and props
 //   perf=1              frame-time overlay (and window.__bookPerf, also mirrored into document.title);
 //                       bodyPx = body text size on screen in CSS px (also on <html data-body-px>)
 //   actions=a,b,...     review/testing script, one step every 1.6 s after load:
@@ -36,7 +35,7 @@
 //   switchTo=<id>       riffle to this tale's title spread right after load (the active tale's own id
 //                       = back to its title spread); switchAt=0.8 freezes that riffle at 0.8 s
 //   hover=<id>          show this ribbon lifted, as under the pointer
-//   cam=x,y,z,tx,ty,tz  review camera (close-ups); no intro
+//   cam=x,y,z,tx,ty,tz  review camera (close-ups); no intro (with introAt= the opening book, from there)
 //   mode=spread|single|column|pan   force a reading mode (see pickMode; pan = a part of a spread
 //                       at a time, a phone held sideways)
 //   sound=debug         sound on, with the engine's log, an on-screen panel and window.__sound
@@ -47,14 +46,13 @@
 //   tier=low|high       start as a weak device would, or as a full one (see LOW)
 //   deskDetail=0|1      the desk's finest detail (its scratches and micro-grain) off / on from the start
 //                       (else on, off on a weak device; see adaptResolution)
-//   hd=1                the props' full detail fetched at once and swapped in view (room.js loadPropsHD)
 //   void=1              the clear colour magenta: any pixel the room leaves uncovered shows
 //                       (prototypes/capture.mjs voids counts them over the chamber's test set)
 //   pageFall=0|a|b|c    the candle's falloff across the paper (book.js PAGE_FALLS): off (as before
 //                       it), subtle, noticeable, atmospheric (the default)
 import * as THREE from "three";
 import { createBook, thicknessFor, sideProfile, leafSwing, aimPageFall, PAGE_FALLS, W, D, BT, SQUARE, HINGE } from "./book.js";
-import { createRoom, loadProps, loadMadeProps, loadPropsHD, bakeMicroGrain, bakeDeskNoise, CANDLE } from "./room.js";
+import { createRoom, gltfReader, loadProps, bakeMicroGrain, bakeDeskNoise, CANDLE } from "./room.js";
 import { createPageArtist, makeGrain, PAGE_ASPECT, PAGE_UNITS_W, PAGE_UNITS_H, TEXT_MARGINS } from "./pageArt.js";
 import { allImageSources, spreadImage, normaliseImage } from "./pages.js";
 import { storyFor, ui } from "./story.js";
@@ -401,11 +399,12 @@ function repaintShown() {
 // The desk's and the book's textures are decoded off the main thread, as ImageBitmaps, where the
 // browser can flip one the way WebGL wants it (tested once, on a tiny PNG, below): an <img> is
 // decoded inside texImage2D, on the main thread, in one long stall as the first frame is drawn
-// (measured: ~260 ms on a fast laptop for these 23 files, ~1.4 s with the CPU slowed 6x; as
+// (measured: ~260 ms on a fast laptop for 23 of these files, ~1.4 s with the CPU slowed 6x; as
 // bitmaps 25 ms and 85 ms). Elsewhere they load as <img>, as before. Once every texture sharing a
 // bitmap is on the GPU its pixels are let go (releaseBitmaps); should the GL context be lost and
 // given back, they are decoded again from the HTTP cache before the next frame (reviveBitmaps).
-const BITMAP = { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" };
+const PLAIN = { premultiplyAlpha: "none", colorSpaceConversion: "none" };
+const BITMAP = { ...PLAIN, imageOrientation: "flipY" };
 const bitmapsWork = (async () => {
   if (typeof createImageBitmap !== "function") return false;
   try {
@@ -431,7 +430,7 @@ const bitmapsWork = (async () => {
     return false;
   }
 })();
-const bitmapSources = new Map(); // a texture source decoded as a bitmap -> its URL
+const bitmapSources = new Map(); // a texture source decoded as a bitmap -> how to decode it again
 // The book never stays shut over one file. A texture refused, cut short or stalled is asked for once
 // more, past the cache; then it is given up (it rejects) and loadAll puts a stand-in in its place.
 // (An illustration has its own retries and placeholder, see ART_RETRY.)
@@ -457,6 +456,13 @@ async function fetchBlob(url, cache, priority = "auto") {
     clearInterval(watch);
   }
 }
+// The same patience for what is not a texture (the glTF reader's own code): given up once nothing at
+// all has come for STALL ms.
+function unlessStalled(promise, what) {
+  let watch;
+  const stalled = new Promise((_, no) => (watch = setInterval(() => performance.now() - heard > STALL && no(new Error(`stalled ${what}`)), 500)));
+  return Promise.race([promise, stalled]).finally(() => clearInterval(watch));
+}
 const fetchDecoded = (url, decode) =>
   fetchBlob(url, "default")
     .then(decode)
@@ -464,17 +470,23 @@ const fetchDecoded = (url, decode) =>
 // The stand-ins: each texture's average colour (a normal map: flat), one pixel unless the scene
 // measures by its size (the cover's three maps share one canvas; the runner's weave repeats by its
 // shape). The feather's is clear: its vane is cut out by the texture, so only the quill's shaft shows.
+// The latten's leaves out its occlusion, or the hide would be stained where the fittings press it.
+// (Names with no folder are in textures/. The models have theirs too: see loadAll.)
 const FLAT = "#8080ff";
 const STAND_IN = {
   boardin_diff: ["#4a2d1e"], boardin_orm: ["#fdaa01"],
   brass_col: ["#c5974f"], brass_rough: ["#292929"],
-  cover_diff: ["#5b3b24", 1024, 1436], cover_nor: [FLAT, 1024, 1436], cover_orm: ["#fc9a37", 1024, 1436],
+  cover_diff: ["#5b3b24", 1024, 1436], "made/calf": [FLAT, 1024, 1436], "made/tooling": ["#f48e32", 1024, 1436],
   desk_diff: ["#532f15"],
   feather: ["#0000", 256, 1113],
   leather_diff: ["#512d10"], leather_rough: ["#a9a9a9"],
   parchment: ["#eadcbe"],
   runner_diff: ["#78422f", 1024, 768],
-  spine_diff: ["#422a17"], spine_orm: ["#fe9926"],
+  "made/spine_diff": ["#452b21"], "made/spine_orm": ["#e59a15"],
+  "made/latten": ["#a87836"], "made/alloy": ["#ff7bd2"],
+  "made/gilt": ["#ba9d65"], "made/rub": ["#eba044"],
+  "made/pewter": ["#84827c"], "made/oxide": ["#e488ac"],
+  "made/linen": ["#827357"],
 };
 function standIn(name) {
   console.warn(`[book] ${name} did not load; a plain stand-in takes its place`);
@@ -487,7 +499,7 @@ function standIn(name) {
   g.fillRect(0, 0, w, h);
   return c;
 }
-const decodeBitmap = (url) => fetchDecoded(url, (blob) => createImageBitmap(blob, BITMAP));
+const decodeBitmap = (url, how) => fetchDecoded(url, (blob) => createImageBitmap(blob, how));
 // (the illustrations, and the textures where there are no usable bitmaps: the bytes as an <img>)
 async function decodeImage(blob) {
   const url = URL.createObjectURL(blob);
@@ -496,14 +508,14 @@ async function decodeImage(blob) {
   if (!img) throw new Error("not an image");
   return img;
 }
-async function loadTex(p, srgb = true) {
-  if (import.meta.env.DEV && rp.get("look") === "made" && p.startsWith(T + "spine_")) p = p.replace("/textures/", "/made/");
+// flip: as WebGL wants an image; false for the maps laid out for a glTF model
+async function loadTex(name, srgb = true, flip = true) {
+  const url = texUrl(name);
   const bitmaps = await bitmapsWork;
-  const t = new THREE.Texture(await (bitmaps ? decodeBitmap(asset(p)) : fetchDecoded(asset(p), decodeImage)));
-  if (bitmaps) {
-    t.flipY = false; // flipped as it was decoded
-    bitmapSources.set(t.source, asset(p));
-  }
+  const how = flip ? BITMAP : PLAIN;
+  const t = new THREE.Texture(await (bitmaps ? decodeBitmap(url, how) : fetchDecoded(url, decodeImage)));
+  t.flipY = flip && !bitmaps; // (a bitmap was flipped as it was decoded)
+  if (bitmaps) bitmapSources.set(t.source, { url, how });
   t.needsUpdate = true;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -523,8 +535,8 @@ let reviving = null;
 function reviveBitmaps() {
   if (!bitmapSources.size) return Promise.resolve(true);
   reviving = Promise.all(
-    [...bitmapSources].map(([src, url]) =>
-      decodeBitmap(url).then((bmp) => {
+    [...bitmapSources].map(([src, { url, how }]) =>
+      decodeBitmap(url, how).then((bmp) => {
         src.data = bmp;
         src.needsUpdate = true;
       })
@@ -565,20 +577,14 @@ async function fontsUsable() {
 // The painted far wall of the room (prototypes/prompts/room-wall.txt, baked to textures/room_wall.webp
 // by prototypes/book/tools/bake_room.py); without it the room draws the wall itself (room.js, "the chamber").
 const CHAMBER_ART = true;
-const T = "/assets/book3d/textures/";
-const COVER_ART = ["cover_diff", "cover_nor", "cover_orm"];
-if (import.meta.env.DEV && rp.get("look") === "made") {
-  // Both the first title and retitleCover use the same two replacement maps.
-  COVER_ART.splice(1, 2, "../made/calf", "../made/tooling");
-  STAND_IN["../made/calf"] = STAND_IN.cover_nor;
-  STAND_IN["../made/tooling"] = STAND_IN.cover_orm;
-}
+const texUrl = (name) => asset(`assets/book3d/${name.includes("/") ? name : `textures/${name}`}.webp`);
+const COVER_ART = ["cover_diff", "made/calf", "made/tooling"];
 // An image drawn into a canvas (the parchment under every page, the cover art the title is set
 // on): decoded off the main thread as an ImageBitmap where there is one (drawImage of an <img>
 // decodes it there and then: ~600 ms for these four with the CPU slowed 6x, 25 ms as bitmaps).
 // Its stand-in if it cannot be had.
 const loadDrawable = (name) =>
-  fetchDecoded(asset(T + name + ".webp"), (blob) =>
+  fetchDecoded(texUrl(name), (blob) =>
     typeof createImageBitmap === "function" ? createImageBitmap(blob).catch(() => decodeImage(blob)) : decodeImage(blob)
   ).catch(() => standIn(name));
 const loadCoverArt = () => Promise.all(COVER_ART.map(loadDrawable)).then(([map, normal, orm]) => ({ map, normal, orm }));
@@ -586,38 +592,58 @@ const closeArt = (a) => Object.values(a).forEach((x) => x?.close?.());
 async function loadAll() {
   const fontsReady = fontsUsable();
   const firstArt = wantArt(criticalArt(), true); // the rest streams in once the veil lifts
-  const tx = (name, srgb = true) =>
-    loadTex(T + name + ".webp", srgb).catch(() => {
+  const tx = (name, srgb = true, flip = true) =>
+    loadTex(name, srgb, flip).catch(() => {
       const t = new THREE.CanvasTexture(standIn(name));
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       return t;
     });
+  // a surface baked in one set: its colour, its relief, and its occlusion, roughness and metalness
+  const baked = async (names, flip = true) => {
+    const [map, normal, orm] = await Promise.all(names.map((n, i) => tx(`made/${n}`, i === 0, flip)));
+    return { map, normal, orm };
+  };
+  // the two models the book cannot open without: its fittings, and the candle (a flame needs its
+  // wax). Refused, cut short or stalled, or on a device whose browser cannot decode them: null, and
+  // the book does without its fittings (book.js), the flame burns on a plain candle (room.js)
+  const model = (name) =>
+    unlessStalled(gltfReader(), "the glTF reader")
+      .then((gltf) => fetchDecoded(asset(`assets/book3d/made/${name}.glb`), async (blob) => (await gltf.parseAsync(await blob.arrayBuffer(), "")).scene))
+      .catch((e) => (console.warn(`[book] ${name}.glb did not load; the book opens without it`, e), null));
   // the desk's scan (its roughness comes from its grain, room.js), and its micro-grain baked from
   // it as soon as it is in, while the rest still loads
   const desk = Promise.all([tx("desk_diff"), tx("desk_nor", false)]);
   const micro = desk.then(([map, normal]) => (LOW ? null : bakeMicroGrain({ map, normal })));
   // and its slow noises (room.js), baked while the bytes are on their way
   const noise = new Promise((done) => setTimeout(done)).then(bakeDeskNoise);
-  const [[wood, woodN], woodMicro, woodNoise, textures, images_] = await Promise.all([
+  const [[wood, woodN], woodMicro, woodNoise, textures, images_, sets, [fittings, candleStick]] = await Promise.all([
     desk,
     micro,
     noise,
     Promise.all([
       tx("leather_diff"), tx("leather_nor", false), tx("leather_rough", false),
       tx("boardin_diff"), tx("boardin_nor", false), tx("boardin_orm", false),
-      tx("spine_diff"), tx("spine_nor", false), tx("spine_orm", false),
       tx("brass_col"), tx("brass_rough", false),
-      tx("parchment_nor", false), tx("weave_nor", false), tx("runner_diff"), tx("feather"),
-      CHAMBER_ART ? loadTex(T + "room_wall.webp").catch(() => null) : null, // (without it room.js draws the wall)
+      tx("parchment_nor", false), tx("runner_diff"), tx("feather"),
+      tx("made/pile", false), tx("made/linen"), tx("made/twist", false),
+      CHAMBER_ART ? loadTex("room_wall").catch(() => null) : null, // (without it room.js draws the wall)
     ]),
     Promise.all([loadDrawable("parchment"), loadCoverArt()]),
+    Promise.all([
+      baked(["spine_diff", "spine_nor", "spine_orm"]),
+      baked(["latten", "relief", "alloy"], false), // the fittings
+      baked(["gilt", "leaves", "rub"]), // the leaves' edges
+      baked(["pewter", "casting", "oxide"]), // the inkwell
+    ]),
+    Promise.all([model("binding"), model("props/candle")]),
   ]);
   // the desk's own textures are in (on a slow line they had its whole width): now the props
-  const props = import.meta.env.DEV && rp.get("look") === "made" ? loadMadeProps(BASE) : loadProps(BASE);
-  const [lea, leaN, leaR, binC, binN, binO, spC, spN, spO, brC, brR, paperN, weaveN, runner, feather, chamberWall] = textures;
+  const props = loadProps(BASE);
+  const [lea, leaN, leaR, binC, binN, binO, brC, brR, paperN, runner, feather, pile, linen, twist, chamberWall] = textures;
+  const [spine, latten, edges, pewter] = sets;
   const [parchment, coverArt] = images_;
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  for (const t of [binC, binN, binO, spC, spN, spO, paperN]) t.anisotropy = aniso;
+  for (const t of [binC, binN, binO, paperN, ...sets.flatMap((set) => Object.values(set))]) t.anisotropy = aniso;
   await firstArt;
   const images = art; // filled as the pictures arrive (see "illustrations, streamed")
   const fontsOk = await fontsReady;
@@ -627,12 +653,15 @@ async function loadAll() {
     book: {
       leather: { map: lea, normal: leaN, rough: leaR },
       boardIn: { map: binC, normal: binN, orm: binO },
-      spine: { map: spC, normal: spN, orm: spO },
+      spine,
+      latten,
+      edges,
       cover: coverArt,
-      brass: { map: brC, rough: brR },
       paperNormal: paperN,
     },
-    room: { brass: { map: brC, rough: brR }, runner, weave: weaveN, feather, chamberWall },
+    fittings,
+    candleStick,
+    room: { brass: { map: brC, rough: brR }, pewter, runner, pile, linen, twist, feather, chamberWall },
     parchment,
     images,
     props,
@@ -2723,7 +2752,6 @@ function endIntro() {
   showChrome();
   renderer.shadowMap.needsUpdate = true;
   sound.arrive(soundSpot()); // the first tale's opening theme, once the book lies open
-  propsHD();
   roomArt();
 }
 function showChrome() {
@@ -2905,7 +2933,6 @@ function frame() {
     camera.lookAt(target);
   }
 
-  room.swapHD(camera, HD_NOW);
   room.chamber.cull(camera); // the room round the desk left out where the desk fills the frame
   renderer.render(scene, camera);
   if (renderer.shadowMap.needsUpdate && !state.turning && !state.riffle && !(state.intro && !state.intro.done)) renderer.shadowMap.needsUpdate = false;
@@ -2965,6 +2992,7 @@ async function propsWithin(props, ms) {
   return { ...got };
 }
 async function placeLate(name, obj) {
+  if (room.standsIn(name)) return; // (never a swap in view: its built one stays for this visit)
   const objs = room.place(name, obj);
   if (!objs) return;
   const g = new THREE.Group();
@@ -2974,26 +3002,8 @@ async function placeLate(name, obj) {
   renderer.shadowMap.needsUpdate = true;
 }
 
-// The props' second wave (room.js loadPropsHD): their full detail, fetched once the book lies
-// open (endIntro; without the intro, once it is ready), never on a weak device or with Save-Data
-// on; each takes its place unseen. One that comes before its light one waits for it to be placed
-// (placeLate), and takes the first place itself if that one never came.
-const HD_NOW = rp.get("hd") === "1";
-const firstPlaced = {}; // a light prop that came after PROP_WAIT -> its placing (placeLate)
-let hdWave = false;
-function propsHD(delay = 1500) {
-  if (hdWave || LOW || lean()) return;
-  if (import.meta.env.DEV && rp.get("look") === "made") return; // the made props come whole
-  hdWave = true;
-  setTimeout(() => loadPropsHD(BASE, prepareHD), delay);
-}
-async function prepareHD(name, obj) {
-  await firstPlaced[name];
-  if (!(await room.prepareHD(name, obj, camera))) await placeLate(name, obj);
-}
-
-// The paintings of the room all round the desk (room.js, chamberRoom.js), as the props' second wave:
-// once the book lies open, never on a weak device or with Save-Data on (the room keeps its own
+// The paintings of the room all round the desk (room.js, chamberRoom.js), once the book lies open
+// (endIntro; without the intro, once it is ready), never on a weak device or with Save-Data on (the room keeps its own
 // colours there)
 let roomPainted = false;
 function roomArt() {
@@ -3007,7 +3017,7 @@ async function init() {
   loaded = await loadAll();
   const propsIn = propsWithin(loaded.props, PROP_WAIT); // their clock starts now
   // the room meanwhile (it does not need them)
-  room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, parchmentImg: loaded.parchment, shadowSize: LOW ? 1024 : 2048, weak: LOW });
+  room = createRoom({ renderer, scene, tex: { wood: loaded.wood, ...loaded.room }, candleStick: loaded.candleStick, parchmentImg: loaded.parchment, shadowSize: LOW ? 1024 : 2048, weak: LOW });
   room.base = { key: room.key.intensity, glow: room.glow.intensity };
   aimPageFall(room.glow.position, PAGE_FALLS[Object.hasOwn(PAGE_FALLS, rp.get("pageFall")) ? rp.get("pageFall") : "c"]);
   room.deskDetail(adapt.fade); // (a weak device starts without the desk's finest detail)
@@ -3016,7 +3026,7 @@ async function init() {
   // meanwhile would find a book with no pages yet)
   const props = await propsIn;
   artist = createPageArtist({ parchment: loaded.parchment, grain: makeGrain(256), images: loaded.images });
-  book = createBook({ tex: loaded.book });
+  book = createBook({ tex: loaded.book, fittings: loaded.fittings, env: room.propEnv, flame: room.flamePos, reduced: Q.reduced });
   scene.add(book.root);
   book.makeCover(ui[state.lang].bookTitle, ui[state.lang].bookSubtitle);
   closeArt(loaded.book.cover); // baked: its pixels go (retitleCover decodes it again)
@@ -3024,9 +3034,7 @@ async function init() {
   book.root.add(ribbons.group);
   room.mirror(book.root);
   for (const [name, obj] of Object.entries(props)) if (obj) scene.add(...(room.place(name, obj) ?? []));
-  for (const [name, p] of Object.entries(loaded.props)) if (!(name in props)) firstPlaced[name] = p.then((obj) => placeLate(name, obj));
-  loaded.props = null; // (settled, they would keep the light props alive after their full detail takes over)
-  if (HD_NOW) propsHD(0);
+  for (const [name, p] of Object.entries(loaded.props)) if (!(name in props)) p.then((obj) => placeLate(name, obj));
 
   syncTaleNav(); // the tale tabs first: pan reading measures its stops clear of them
   updatePageSize();
@@ -3038,7 +3046,8 @@ async function init() {
     if (to >= 0 && to < spreads().length && !(Q.dir > 0 && awaitsChoice())) startTurn(Q.dir, 0, Q.turn);
   }
   cam.pose = readingPose();
-  if (Q.cam?.length === 6 && Q.cam.every(Number.isFinite)) {
+  const closeUp = Q.cam?.length === 6 && Q.cam.every(Number.isFinite);
+  if (closeUp) {
     cam.pose = { pos: new THREE.Vector3(...Q.cam.slice(0, 3)), target: new THREE.Vector3(...Q.cam.slice(3)) };
   }
   if (Q.intro && state.spread === 0 && state.tale === 0) {
@@ -3046,9 +3055,7 @@ async function init() {
     // the gate's veil lies under the loader from the start, so the desk comes up already veiled
     if (Q.gate) els.gateVeil.hidden = false;
     state.intro.end = cam.pose;
-    state.intro.start = introStartPose();
-    // Allow a fixed inspection camera on the closed cover too.
-    if (import.meta.env.DEV && rp.get("look") === "made" && Q.cam?.length === 6 && Q.cam.every(Number.isFinite)) state.intro.start = cam.pose;
+    state.intro.start = closeUp ? cam.pose : introStartPose();
     book.setCover(-Math.PI);
     layoutRibbons(); // for the closed book the intro starts from, not the open one applySpread laid out
     camera.position.copy(state.intro.start.pos);
@@ -3100,19 +3107,9 @@ async function init() {
   // (prototypes/capture.mjs load)
   performance.mark("book-ready");
   liftVeil();
-  if (import.meta.env.DEV && rp.get("look") === "made") {
-    // Stream the study like the other detail props. Never block the first frame.
-    import("./made.js")
-      .then(({ installMade }) => installMade(book, room, asset("assets/book3d/made/"), ribbons, Q.reduced))
-      .then(() => { layoutRibbons(ribbons.lastPos, ribbons.lastMarks); renderer.shadowMap.needsUpdate = true; })
-      .catch(error => console.error("Could not load the binding preview", error));
-  }
   room.chamber.surround(camera); // the room all round the desk (its code waits for this moment)
   // (with the intro, once the book lies open: endIntro)
-  if (!state.intro) {
-    propsHD();
-    roomArt();
-  }
+  if (!state.intro) roomArt();
   // every other picture now streams in behind the veil (prefetch puts the neighbours first)
   wantArt(artOrder());
   // review aid: the measured body size at the reading pose, readable without a running frame loop

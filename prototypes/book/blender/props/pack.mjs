@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import {prop, work, out, limits} from './limits.mjs';
+import {prop, work, out, limits, small} from './limits.mjs';
 
 const cli = createRequire(realpathSync(process.argv[2]));
 const { NodeIO, getBounds } = cli('@gltf-transform/core');
@@ -22,21 +22,36 @@ const base = resolve(repo, 'public/assets/book3d');
 const [span,triLimit,byteLimit] = limits[prop];
 const filename = resolve(base, 'made/props',prop+'.glb');
 const raw = await io.read(resolve(work, 'mesh.glb'));
+const localBounds = prop in small && getBounds(raw.getRoot().listScenes()[0]);
 const primitive = raw.getRoot().listMeshes()[0].listPrimitives()[0];
 const material = primitive.getMaterial();
-material.setName('made').setMetallicFactor(1).setRoughnessFactor(1).setDoubleSided(false);
+material.setName('made').setMetallicFactor(1).setRoughnessFactor(1).setDoubleSided(prop==='quill');
 const textures = ['colour','normal','orm'].map(name => raw.createTexture(name).setMimeType('image/webp'));
 material.setBaseColorTexture(textures[0]).setNormalTexture(textures[1])
   .setOcclusionTexture(textures[2]).setMetallicRoughnessTexture(textures[2]);
+// Keratin scatters a little warm light through the vane and hollow wall.
+if (prop==='quill') material.setEmissiveTexture(textures[0]).setEmissiveFactor([.085,.054,.03]);
 raw.createExtension(EXTTextureWebP).setRequired(true);
-await raw.transform(meshopt({encoder: MeshoptEncoder, level:'high', quantizePosition:16, quantizeTexcoord:14}));
+// Derive the frame in the fragment shader for tiny stems. Tangents would
+// cost more space than the colour map on these mostly subpixel sections.
+const stems = prop.startsWith('lavender');
+if (stems) primitive.setAttribute('TANGENT',null);
+await raw.transform(meshopt({encoder: MeshoptEncoder, level:'high',
+  quantizePosition:stems?14:16, quantizeTexcoord:stems?11:14}));
 
 const input = textures.map(t => readFileSync(resolve(work,t.getName()+'.rgb')));
 const width = Math.sqrt(input[0].length/3);
 assert(Number.isInteger(width) && input.every(b=>b.length===width*width*3));
 let binary;
 // Preserve relief near the lock first. ORM needs less resolution than the tangent field.
-const sizes = prop==='chest' ? [
+const initial = {letter:[1376,1280,768], quill:[1344,1280,672], sealing:[800,832,512],
+    key:[608,608,384]}[prop];
+const sizes = stems ? [
+  [384,320,192,69,55,42],[352,272,160,63,52,40],[320,240,144,61,51,39],
+  [304,224,144,59,48,37],[288,192,128,56,47,36],[256,160,128,53,43,35],
+] : prop in small ? [0,1,2,3,4,5,6,7,8].map(i=>[
+  ...initial.map(n=>Math.round(n*(1-i*.064)/16)*16), 83-i*4,84-i*4,65-i*3
+]) : prop==='chest' ? [
   [1344,1344,768,72,73,48], [1280,1280,768,72,73,48], [1216,1280,768,68,70,48],
   [1152,1216,704,65,68,47], [1088,1152,704,63,64,44], [1024,1088,640,61,62,43],
   [960,1024,640,61,61,42], [928,960,640,59,61,42], [896,896,576,54,60,40]
@@ -69,7 +84,11 @@ const root = game.getRoot();
 const after = getBounds(root.listScenes()[0]);
 const extents = b=>b.max.map((v,i)=>v-b.min[i]);
 let expected;
-if (prop==='candle') {
+if (prop in small) {
+  for (const edge of ['min','max']) {
+    assert(after[edge].every((v,i)=>Math.abs(v-localBounds[edge][i])<.00003));
+  }
+} else if (prop==='candle') {
   // The handle extends only to the right. Keep the centre under the wick.
   // The knock shortens the negative X radius. Z still spans the entire dish.
   assert(after.min[0] >= -span/2-.00003 && after.min[0] < -.152 && after.max[0]>.21);
@@ -91,7 +110,7 @@ assert.equal(root.listTextures().length,3);
 assert(root.listTextures().every(t=>t.getMimeType()==='image/webp'));
 assert(['EXT_meshopt_compression','KHR_mesh_quantization','EXT_texture_webp'].every(name=>required.includes(name)));
 assert(tris<=triLimit && tris>0);
-assert(Math.abs(after.min[1])<.00002);
+if (!(prop in small)) assert(Math.abs(after.min[1])<.00002);
 assert.equal(root.listMaterials()[0].getName(),'made');
 const maps = root.listTextures().map(t=>({name:t.getName(),pixels:t.getSize(),bytes:t.getImage().length}));
 const stats = {triangles:tris,bytes:binary.length,meshes:1,materials:1,maps,required,

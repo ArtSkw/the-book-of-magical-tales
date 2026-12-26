@@ -6,13 +6,15 @@ import bpy
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[4]
-PROP = next(Path(arg).stem for arg in sys.argv if Path(arg).name in
+SMALL = {'letter': 'Sealed letter', 'sealing': 'Sealing set', 'key': 'Coffer key',
+         'quill': 'Goose quill', 'lavender': 'Dried lavender', 'lavender_vase': 'Vase lavender'}
+PROP = sys.argv[-2] if sys.argv[-2] in SMALL else next(Path(arg).stem for arg in sys.argv if Path(arg).name in
             ('chest.py', 'goblet.py', 'apple.py','candle.py','brass_vase.py','brass_pot.py'))
-TARGET = {'chest':'Coffer', 'goblet':'Footed cup', 'apple':'Orchard apple',
+TARGET = {**SMALL, 'chest':'Coffer', 'goblet':'Footed cup', 'apple':'Orchard apple',
           'candle':'Chamberstick', 'brass_vase':'Vase', 'brass_pot':'Lidded pot'}[PROP]
-WORK = ROOT / '.plan/scene-aaa/work' / ('still' if PROP in ('apple','goblet') else 'light') / PROP
+WORK = ROOT / '.plan/scene-aaa/work' / ('small' if PROP in SMALL else 'still' if PROP in ('apple','goblet') else 'light') / PROP
 WORK.mkdir(parents=True, exist_ok=True)
-OUT = ROOT / '.plan/scene-aaa/out' / ('still-final' if PROP=='apple' else 'light-final')
+OUT = ROOT / '.plan/scene-aaa/out' / ('small-final' if PROP in SMALL else 'still-final' if PROP=='apple' else 'light-final')
 
 
 def cycles(samples):

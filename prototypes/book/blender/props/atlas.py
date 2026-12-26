@@ -3,9 +3,10 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-from proof import WORK, PROP, TARGET, cycles, material
+from proof import SMALL, WORK, PROP, TARGET, cycles, material
 
-RES = 2048 if PROP=='chest' else 1280
+RES = {'chest':2048, 'letter':1536, 'quill':1536, 'key':768,
+       'lavender':768, 'lavender_vase':768, 'sealing':1024}.get(PROP,1280)
 
 
 def open_scene(name):
@@ -185,7 +186,8 @@ def bake(channel):
     # Stay inside the rolled lip on the cup. Allow extra travel for the bail
     # on the chest and the underside of the apple's shoulders.
     cage = {'chest':.0021, 'goblet':.00205, 'apple':.0023, 'candle':.00245,
-            'brass_vase':.00195, 'brass_pot':.0023}[PROP]
+            'brass_vase':.00195, 'brass_pot':.0023, 'letter':.00245, 'sealing':.00095, 'quill':.00092,
+            'lavender':.0016, 'lavender_vase':.0016, 'key':.00135}[PROP]
     bpy.ops.object.bake(type='NORMAL' if channel=='normal' else 'EMIT',
         use_selected_to_active=True, use_clear=True, normal_space='TANGENT',
         cage_extrusion=cage, max_ray_distance=2.2*cage, margin=4, margin_type='EXTEND')
@@ -194,7 +196,9 @@ def bake(channel):
     rgba = rgba.reshape(RES,RES,4)
     seen = (np.abs(rgba[:,:,0]-.5)>1.e-6 if channel=='normal' else rgba[:,:,0]>0)
     print(channel,'coverage',round(seen.mean(),3),'mean',rgba[seen,:3].mean(axis=0))
-    assert seen.mean()>.12 and np.isfinite(rgba).all() and np.std(rgba[:,:,0])>1.e-4
+    # Inward occlusion reaches zero through most of the thin, dried calyces.
+    threshold = .04 if PROP.startswith('lavender') and channel=='thickness' else .12
+    assert seen.mean()>threshold and np.isfinite(rgba).all() and np.std(rgba[:,:,0])>1.e-4
     np.save(WORK/(channel+'.npy'),rgba)
 
 
@@ -293,7 +297,11 @@ def texture_data():
         rgb[steel] *= [1.12,1.39,1.54]
         rgb += edge[:,:,None]*[.21,.20,.18]
         orm[:,:,1] = np.maximum(.25,orm[:,:,1]-.12*edge)
-    rgb *= (1+.72*detail[:,:,None])
+    if PROP in SMALL:
+        from small import finish_maps
+        finish_maps(rgb,raw,orm,empty)
+    else:
+        rgb *= (1+.72*detail[:,:,None])
     rgb[empty] = [.070,.041,.022]
     emit(raw,'normal')
     emit(np.where(rgb<.0031308,12.92*rgb,1.055*np.maximum(rgb,0)**(1/2.4)-.055),'colour')
