@@ -4,6 +4,10 @@ Directions the author approved or rejected, with the reason, so no session
 re-opens them. Newest first. The rules that follow from them live in the
 bibles and the prompt builders; this log keeps the why.
 
+- **2026-12-26: on a laptop the open book stays in the middle.** Moving it to the left, clear of the
+  corner controls, was published and taken back the same day: the author prefers the book centred,
+  with the controls over its brass corners.
+
 - **2026-12-26: the 3D layer goes the way of "made, not modelled", with living gold on the cover.** The
   author asked for the room's models and the book to reach AAA medieval game quality while keeping
   their charm, without a significant loss of smoothness. Of three target pictures (A: the same things,
