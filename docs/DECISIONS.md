@@ -16,8 +16,8 @@ bibles and the prompt builders; this log keeps the why.
   painted out-of-focus room. The gate: frame time within 10 % of the start, nothing more to download
   before the book opens. The look is judged in the real scene before it spreads to the other props. Built first behind a
   review switch: binding, cover, spine, ribbons, runner, inkwell, candle, vase, pot, goblet, apple,
-  chest. Measured on the author's Mac against a control page: reading about 6 % more work per frame,
-  the opening the same, 0.5 MB less before the book opens. The author then decided: it becomes
+  chest. Measured on the author's Mac, finished, against a control page: reading 3 to 6 % more work per
+  frame, the opening the same, 0.2 MB less before the book opens, the whole app 1.9 MB lighter. The author then decided: it becomes
   the default; the clasp stays fastened on the closed book and lets go as the cover lifts; the letter,
   seal, stamp, wax stick, key, lavender and quill are remade to the same standard before the release.
   They are then the only version: a model that comes late takes its place when it comes, and one that
