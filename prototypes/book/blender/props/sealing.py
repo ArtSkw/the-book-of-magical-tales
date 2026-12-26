@@ -81,7 +81,7 @@ def stick(high):
     slump = clip((t-47)/17,0,1)
     slump = slump*slump*(3-2*slump)
     run = clip((t-56)/11,0,1)
-    scorch = clip((t-40+1.86*sin(5*a)+2*cos(3*a))/22,0,1)
+    scorch = clip((t-36+2.6*sin(5*a)+3*cos(3*a))/19,0,1)
     fields = None
     if high:
         hand = noise(a,t,27,13,44)
@@ -89,12 +89,15 @@ def stick(high):
         mark = flower(np.hypot(t+44,6*cos(a))/4.5,np.arctan2(6*cos(a),t+44))*(sin(a)>0)
         vein = bell(t+49.4,.221)+bell(t+38.44,.221)
         ridge = bell(abs(sin(a+.023)),.055)*(1-slump)
-        val = (1+.071*skin+.081*hand+.11*ridge-.63*mark-.19*vein)
-        soot = clip(scorch+.18*scorch*skin+.18*scorch*hand-.32*run,0,1)
-        fields = (val[...,None]*([.288,.0082,.005]-(soot**1.5)[...,None]*[.279,.0053,.0032]),
-                  .386+.041*skin+.102*mark+.24*soot-.082*run,0)
-        r = r+.046*hand+.019*skin-.36*mark-.16*vein+.056*ridge
-    radial = r*(1-.036*cos(8*a)*(1-slump)+.071*slump*sin(3*a+t*.43))
+        # Hand wear follows the raised ribs. Soot remains in the folds of
+        # the last drop, with a warmer spot where the surface flowed again.
+        rub = (.54-.46*cos(8*a))*bell(t+16,42)*(1-slump)
+        val = 1+.115*skin+.17*hand+.19*ridge-.67*mark-.24*vein+.28*rub
+        soot = clip(scorch*(1.08+.22*skin+.14*hand)-.38*run*bell(t-67,4),0,1)
+        colour = val[...,None]*([.068,.0036,.007]-(soot**1.4)[...,None]*[.064,.0012,.0047])
+        fields = (colour,.54+.064*skin+.10*mark+.13*soot-.36*run-.135*rub,0)
+        r = r+.054*hand+.018*skin-.36*mark-.16*vein+.056*ridge
+    radial = r*(1-.021*cos(8*a)*(1-slump)+.071*slump*sin(3*a+t*.43))
     x = radial*cos(a)+.21*sin(.076*t)+2.25*run
     height = 5.19-2.85*slump+radial*sin(a)*(.838-.491*slump)
     height = np.maximum(.016,height)

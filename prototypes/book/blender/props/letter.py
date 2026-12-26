@@ -7,14 +7,18 @@ from turned import rings, noise
 from small import grid, bell, flower, WORK
 
 # At the two folds keep the compressed fibres and the small rebound on either side.
-Y = np.array([-225,-213,-194,-169,-151,-133,-122,-109,-92,-81,-77,-75,-72,-66,
-              -54,-34,-16,3,27,42,58,68,72,75,78,82,91,105,117,129,148,171,193,211,225])
+Y = np.array([-225,-210,-182,-137,-99,-84,-79,-75,-71,-65,-41,0,45,65,71,75,79,85,
+              101,132,169,204,225])
 X = np.array([-299,-291,-266,-208,-129,-46,43,123,201,253,288,299])
 
 def sag(x,y):
     d = abs(y)-75
     lifted = np.maximum(0,d)
-    return (3.3+lifted*(.161+.023*sin(.019*x+.01*y))+.00016*lifted**2+
+    # The lock presses the paper flat beneath the matrix.
+    free = 1-bell(x+130,135)*clip((y-60)/15,0,1)
+    return (3.3+lifted*(.193+free*(.10+.07*np.sign(y)+.042*sin(.018*x+.01*y)))+
+            7*free*bell(d-29,29)*clip(d/20,0,1)+.0003*lifted**2+
+            15*bell(x-259,121)*bell(y+225,58)+
             4.6*(x/300)**6*(1+.69*cos(.032*y+.61))+.61*sin(x*.02)*sin(.031*y)+
             .63*bell(d-7,7)-.84*bell(d,2)+2.4*bell(x-259,62)*bell(y+219,72))
 
@@ -47,32 +51,63 @@ def sheet(x,y):
         return waves[j,ix]*(1-u)+waves[j,ix+1]*u
     return sag(x,y)+row(iy)*(1-v)+row(iy+1)*v
 
+def deckled(x,y):
+    # A ragged, feathered edge, with stretches of intact fibre between losses.
+    torn = (1.53*sin(y*.068+x*.011)+1.08*sin(.258*y+.007*x)+.71*cos(.39*y-.004*x)
+            +2.6*bell(y+110,9)+2.4*bell(y-171,6))
+    edges = bell(abs(x)-299,11)
+    x = x-edges*np.sign(x)*(torn+1.24)
+    y = y+bell(abs(y)-225,17)*(1.19*cos(x*.068)+.91*cos(x*.175)+.56*sin(x*.34))
+    return x,y
+
 def paper(high):
     if high:
         relax()
     x,y = np.meshgrid(np.linspace(-299,299,529) if high else X,np.linspace(-225,225,409) if high else Y)
     z = sheet(x,y)
-    # A ragged, feathered edge, with stretches of intact fibre between losses.
-    torn = (1.22*sin(y*.054+x*.011)+.69*sin(.128*y+.007*x)+.42*cos(.29*y-.004*x)
-            +2.6*bell(y+110,9)+2.4*bell(y-171,6))
     edges = bell(abs(x)-299,11)
     u,v = .014+.972*(x+299)/598,.262+.725*(y+225)/450
-    x = x-edges*np.sign(x)*(torn+1.24)
-    y = y+bell(abs(y)-225,17)*(.81*cos(x*.068)+.49*cos(x*.152))
+    if high:
+        x,y = deckled(x,y)
     rng = np.random.default_rng(42)
     fibre = rng.normal(0,1,x.shape)
     crease = bell(abs(y)-75,1.52)
     line = (.5+.5*cos((x+.19*sin(y*.07))*2*pi/4.55))**4
     chain = bell((y+36+.5*sin(x*.034))%90-45,.76)
     flecks = noise(x/600*2*pi,y,46,8,47)*.073+noise(x/600*2*pi,y,8,45,46)*.085
-    dyestuff = (1+flecks+.048*fibre-.086*edges-.235*crease-.039*line-.114*chain)
-    fields = (dyestuff[...,None]*[.328,.259,.175],.886-.075*line-.095*chain,0)
+    deckle = np.maximum(edges,bell(abs(y)-225,6))
+    # Burnished creases have a narrow worn ridge beside the compressed line.
+    dyestuff = (1+.72*flecks+.038*fibre+deckle*(.12+.18*fibre)
+                -.45*crease+.10*bell(abs(y)-79,2.4)-.053*line-.114*chain)
+    fields = (dyestuff[...,None]*[.509,.409,.272],.886-.075*line-.095*chain,0)
     if high:
         z += .041*fibre-.071*line-.112*chain+.096*edges*fibre
     top = grid('Laid paper',(x,y,z),fields if high else None,None if high else (u,v))
+    if not high:
+        # Spend extra samples on the torn outline without multiplying the
+        # whole grid. Keep the two sides of the sheet on the same perimeter.
+        import bmesh
+        mesh = bmesh.new()
+        mesh.from_mesh(top.data)
+        border = [e for e in mesh.edges if e.is_boundary and e.calc_length()>.013]
+        bmesh.ops.subdivide_edges(mesh,edges=border,cuts=2,use_grid_fill=False)
+        bmesh.ops.poke(mesh,faces=[f for f in mesh.faces if len(f.verts)>4])
+        mesh.to_mesh(top.data)
+        mesh.free()
+        uv = top.data.uv_layers.active.data
+        x,y = np.array([v.co[:2] for v in top.data.vertices]).T*1000
+        xx,yy = deckled(x,y)
+        zz = sheet(x,y)
+        for v,co in zip(top.data.vertices,np.column_stack([xx,yy,zz])*.001):
+            v.co = co
+        for loop in top.data.loops:
+            i = loop.vertex_index
+            uv[loop.index].uv = (.014+.972*(x[i]+299)/598,.262+.725*(y[i]+225)/450)
+        top.data.update()
     # Solidify only after unwrapping. Compress the underside and put the edges on a
     # separate strip so a written line never bleeds through the lifted corners.
     bpy.context.view_layer.objects.active = top
+    panel_faces = len(top.data.polygons)
     mod = top.modifiers.new('Two surfaces','SOLIDIFY')
     mod.thickness = .00216
     mod.offset = -1
@@ -82,14 +117,14 @@ def paper(high):
         uv = me.uv_layers.active.data
         j = 0
         for f in me.polygons:
-            if f.normal.z<-.5:
+            if panel_faces<=f.index<2*panel_faces:
                 for i in f.loop_indices:
                     a,b = uv[i].uv
                     uv[i].uv = (.285+.31*a,.013+.18*b)
-            elif abs(f.normal.z)<.5:
+            elif f.index>=2*panel_faces:
                 f.use_smooth = False
                 for i,(a,b) in zip(f.loop_indices,[(0,0),(1,0),(1,1),(0,1)]):
-                    uv[i].uv = (.29+.0069*(j+a),.215+.022*b)
+                    uv[i].uv = (.29+.0035*(j+a),.215+.022*b)
                 j+=1
     return top
 
@@ -101,6 +136,7 @@ def lock(high):
     ob = grid('Paper tongue',(x,y,z),(val[...,None]*[.278,.207,.126],.84,0) if high else None,
               None if high else (.688+t*.032,.017+s*.174))
     bpy.context.view_layer.objects.active = ob
+    panel_faces = len(ob.data.polygons)
     mod = ob.modifiers.new('Folded strip','SOLIDIFY')
     mod.thickness = .00135
     bpy.ops.object.modifier_apply(modifier=mod.name)
@@ -108,10 +144,10 @@ def lock(high):
         uv = ob.data.uv_layers.active.data
         j=0
         for f in ob.data.polygons:
-            if f.normal.z<-.5:
+            if panel_faces<=f.index<2*panel_faces:
                 for i in f.loop_indices:
                     uv[i].uv.x += .093
-            elif abs(f.normal.z)<.5:
+            elif f.index>=2*panel_faces:
                 f.use_smooth = False
                 for i,(a,b) in zip(f.loop_indices,[(0,0),(1,0),(1,1),(0,1)]):
                     uv[i].uv = (.88+.0035*(j+a),.048+.025*b)
@@ -158,25 +194,54 @@ def seal(high):
     return obj
 
 def handwriting(rgb):
-    # Disconnected quill gestures with varying pressure. No alphabet or word shapes.
+    # A nib sweeps through connected loops and hairlines. Vary x-height,
+    # slant, ascenders and descenders independently of the wandering baseline.
     rng = Random(87)
     n = len(rgb)
-    for row in (13,32,51,-105,-129,-153):
-        start = rng.uniform(-234,-207)
-        end = rng.uniform(77,226)
-        while start<end:
-            span = rng.uniform(19,77)
-            amp = rng.uniform(2.2,4.7)
-            phase = rng.uniform(0,pi)
-            for t in np.arange(0,span,.21):
-                x = t+start+1.41*sin(t*.71+phase)
-                y = row+amp*sin(t*.71+phase)*(.65+.45*cos(t*.21))+1.68*sin(x*.083)+.006*x
-                px = round(n*(.014+.972*(x+299)/598))
-                py = round(n*(.262+.725*(y+225)/450))
-                pressure = (.47+.25*sin(.71*t)**2)*min(1,(span-t)/5)
-                rgb[py-1:py+2,px-1:px+2] *= 1-pressure*np.array(
-                    [[.018,.084,.013],[.048,.221,.042],[.021,.096,.018]])[:,:,None]
-            start += span+rng.uniform(8,21)
+    ink = np.zeros((n,n))
+    # Work in paper coordinates so the letters turn with the two folds.
+    def stroke(x,y,r):
+        u = n*(.014+.972*(x+299)/598)
+        v = n*(.262+.725*(y+225)/450)
+        i,j = int(u),int(v)
+        yy,xx = j+offset[:,None],i+offset
+        patch = ink[j-5:j+6,i-5:i+6]
+        np.maximum(patch,clip(r+.72-np.hypot(xx-u,yy-v),0,1),out=patch)
+
+    offset = np.arange(-5,6)
+    for row,start,end in [(151,-38,169),(121,-54,214),(41,-203,238),(9,-249,228),
+                          (-22,-242,211),(-111,-245,228),(-140,-237,142),(-176,38,215)]:
+        def mark(x,y,r):
+            stroke(x,row+y+1.6*sin(.047*x+row)+.008*x,r)
+
+        while start<end-25:
+            run = min(rng.uniform(29,102),end-start)
+            pen = start
+            while pen<start+run-6:
+                advance = rng.uniform(5.4,13.7)
+                tall = rng.random()<.21 or (pen==start and rng.random()<.54)
+                height = rng.uniform(5.9,10.4)*(1.86 if tall else 1)
+                depth = rng.uniform(5,9) if rng.random()<.17 else rng.uniform(0,1.8)
+                curl = rng.uniform(2.4,5.1) if tall else rng.uniform(-1.9,3.8)
+                slant = rng.uniform(.31,.53)
+                shoulder = rng.uniform(-.31,.42)
+                for t in np.linspace(0,1,136):
+                    phase = 2*pi*t
+                    y = (.5-.5*cos(phase))*height-depth*max(0,-sin(phase))**3
+                    x = pen+t*advance+slant*y+curl*sin(phase)+shoulder*y*sin(phase*2)
+                    mark(x,y,.88+1.25*max(0,-sin(phase)))
+                if tall and rng.random()<.42:
+                    for t in np.linspace(-1,1,24):
+                        mark(pen+.85*advance+6*t,.58*height+t,.93)
+                elif not tall and rng.random()<.11:
+                    mark(pen+advance,height+4,1.58)
+                pen += advance
+            start = pen+rng.uniform(10,18)
+        if row==-176:
+            for t in np.linspace(0,2*pi,780):
+                mark(pen-47+59*cos(t)+13*sin(t),-5+4*sin(t)+2*sin(t*2),1.2+.49*cos(t))
+    assert .012 < ink.mean() < .09
+    rgb *= 1-ink[...,None]*[.81,.805,.78]
 
 def model(high):
     return [paper(high),lock(high),seal(high)]

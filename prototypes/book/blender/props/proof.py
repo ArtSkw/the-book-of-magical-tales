@@ -1,6 +1,7 @@
 """Stationary light rig. Coordinates in desk units, chest-local, front is -Y."""
 from math import sin, cos
 from pathlib import Path
+import os
 import sys
 import bpy
 from mathutils import Vector
@@ -12,9 +13,13 @@ PROP = sys.argv[-2] if sys.argv[-2] in SMALL else next(Path(arg).stem for arg in
             ('chest.py', 'goblet.py', 'apple.py','candle.py','brass_vase.py','brass_pot.py'))
 TARGET = {**SMALL, 'chest':'Coffer', 'goblet':'Footed cup', 'apple':'Orchard apple',
           'candle':'Chamberstick', 'brass_vase':'Vase', 'brass_pot':'Lidded pot'}[PROP]
-WORK = ROOT / '.plan/scene-aaa/work' / ('small' if PROP in SMALL else 'still' if PROP in ('apple','goblet') else 'light') / PROP
+# The review relay runs as a separate process. It may pass the directory
+# before the prop and stage when it does not inherit the caller's environment.
+folder = sys.argv[sys.argv.index('--review')+1] if '--review' in sys.argv else os.environ['SCENE_REVIEW']
+REVIEW = ROOT / folder
+WORK = REVIEW / 'work' / ('small' if PROP in SMALL else 'still' if PROP in ('apple','goblet') else 'light') / PROP
 WORK.mkdir(parents=True, exist_ok=True)
-OUT = ROOT / '.plan/scene-aaa/out' / ('small-final' if PROP in SMALL else 'still-final' if PROP=='apple' else 'light-final')
+OUT = REVIEW / 'out' / ('small2-final' if PROP in SMALL else 'still-final' if PROP=='apple' else 'light-final')
 
 
 def cycles(samples):

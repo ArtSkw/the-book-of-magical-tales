@@ -8,7 +8,7 @@ from turned import rings, noise, finish
 
 LYING = PROP=='lavender'
 TIE = .42*(460 if LYING else 550)
-COUNT = 30
+COUNT = 20
 
 def orient(x,y,z):
     if not LYING:
@@ -24,37 +24,45 @@ def stalk(high,i,rng):
     u,v = root*cos(angle),root*sin(angle)
     turn = angle+rng.uniform(-.48,.48)
     cut = rng.uniform(-12,39) if LYING else rng.uniform(40,76)
-    length = rng.uniform(125,231) if LYING else rng.uniform(144,281)-.16*root**2
-    count = 4+(i%3!=1)
-    interval = rng.uniform(12.1,17.4)
+    length = rng.uniform(125,218) if LYING else rng.uniform(152,287)-.23*root**2+19*sin(i*1.56)
+    bow = rng.uniform(-6,6)
+    gauge = rng.uniform(.94,1.35)
+    count = 4+(i%2)
+    interval = rng.uniform(12.4,16.3)
     start = length-count*interval
-    tint = rng.uniform(.72,1.12)
+    tint = rng.uniform(.65,1.31)
     # Two opposed calyces at each station. Offset alternate pairs and
     # shorten them towards the head. All of them start inside the stalk.
     nodes = []
     for j in range(count):
         a = rng.uniform(-.29,.29)+1.61*j+angle
         for sign in (-1,1):
+            if j<count-1 and rng.random()<.14:
+                continue
             t = start+(j+rng.uniform(-.18,.15))*interval
-            nodes.append((t,a+sign*pi/2,interval*rng.uniform(.91,1.22),rng.uniform(3.12,4.36)*(1-.05*j)))
+            nodes.append((t,a+sign*pi/2,interval*rng.uniform(1.05,1.25),rng.uniform(5.35,6.48)*(1-.034*j)))
     def centre(t):
         p = clip(t/length,0,1)
         before = clip(-t/(TIE-cut),0,1)
         if LYING:
-            dx = u+before*(u*.14+1.6)+p*(-14+u*.44+6*sin(turn))+p*p*6
-            dy = v+before*(v*.68+3*cos(i))+p*(v*1.12+23*sin(turn))+p*p*(8*sin(turn))
+            dx = u+before*(u*.14+1.6)+p*(-17+u*.34+5*sin(turn))+p*p*8
+            dy = v+before*(v*.68+3*cos(i))+p*(v*1.18+21*sin(turn))+p*p*(10*sin(turn))
+            # The outer sprays arch just over the bit of the coffer key.
+            dx -= 13*p**2*clip(-sin(turn),0,1)
             dz = t-3.1*p*p
         else:
-            dx = u+before*4*cos(angle)+p*(u*1.7+6*cos(turn))+p**2*(57*cos(turn))
-            dy = v+before*4*sin(angle)+p*(v*1.7+6*sin(turn))+p**2*(57*sin(turn))
+            spread = 35+2.99*root
+            dx = u+before*4*cos(angle)+p*(u*1.55+9*cos(turn))+p**2*spread*cos(turn)
+            dy = v+before*4*sin(angle)+p*(v*1.55+9*sin(turn))+p**2*spread*sin(turn)
             dz = t-p**3*(10+root*1.43)
-        return dx,dy,TIE+dz
-    x = .012+i*.0326
-    section = [cut-TIE,0,.59*start,start,start+.44*(length-start),length-3]
-    t = np.linspace(0,5,96 if high else 6)
-    y = np.interp(t,np.arange(6),section)[:,None]
-    r = np.interp(t,np.arange(6),[2.26,2.1,1.98,1.89,1.62,1.24])[:,None]
-    a = angle+np.linspace(0,2*pi,18 if high else 4,endpoint=False)
+        bend = bow*(sin(pi*p)+.48*sin(pi*before))
+        return dx-bend*sin(turn),dy+bend*cos(turn),TIE+dz
+    x = .012+i*.0486
+    section = [cut-TIE,(cut-TIE)*.5,0,.62*start,start,start+.49*(length-start),length-6]
+    t = np.linspace(0,6,96) if high else np.array([0,1,2,3,4,6])
+    y = np.interp(t,np.arange(7),section)[:,None]
+    r = np.interp(t,np.arange(7),[2.7,2.51,2.38,2.28,2.14,1.9,1.34])[:,None]*gauge
+    a = angle+np.linspace(0,2*pi,18 if high else 3,endpoint=False)
     y,r,a = np.broadcast_arrays(y,r,a)
     dx,dy,dz = centre(y)
     fields = None
@@ -63,9 +71,10 @@ def stalk(high,i,rng):
         r = r+.077*veins
         val = tint*(1+.22*veins+.14*sin(9*a))
         bract = clip((y-start+3)/interval,0,1)
-        fields = (val[...,None]*([.228,.191,.087]-bract[...,None]*[.141,.124,-.023]),.819,0)
+        straw = [.23+.082*cos(angle),.202+.036*cos(angle),.113+.035*sin(turn)]
+        fields = (val[...,None]*(straw+bract[...,None]*([.126,.099,.156]-np.array(straw))),.819,0)
     stem = rings('Stem %02d'%i,orient(dx+r*cos(a),dy+r*sin(a),dz),high,
-                 [(0,5,x,.092,.022,.183)],[(x+.01,.027,.0091),(x+.01,.062,.0091)],fields)
+                 [(0,5,x,.092,.037,.183)],[(x+.018,.027,.013),(x+.018,.062,.013)],fields)
     petals = []
     faces = []
     uv = []
@@ -75,31 +84,41 @@ def stalk(high,i,rng):
             t = np.linspace(.002,.998,18)[:,None]
             a = np.arange(20)*pi/10
             a,t = np.broadcast_arrays(a,t)
-            r = size*sin(pi*t**1.19)**.81*(.98+.092*cos(4*a+2*t))
+            r = size*sin(pi*t**1.08)**.51*(1+.079*cos(5*a+2*t))
             run = 1+.21*cos(4*a+t*3)+.19*sin(d+j)+.21*cos(9*a-2*t)
-            tone = (.37+1.16*t+.24*bell(t-.78,.13))*tint*run
-            colours.extend((tone[...,None]*[.119,.081,.249]).reshape(-1,3))
+            tone = (.62+.76*t+.18*bell(t-.78,.13))*(.8+.23*tint)*run
+            colours.extend((tone[...,None]*[.135,.121,.315]).reshape(-1,3))
             start_id = len(petals)
             ix = start_id+np.arange(t.size).reshape(t.shape)
             nxt = np.roll(ix,-1,axis=1)
             faces.extend(np.stack([ix[:-1],nxt[:-1],nxt[1:],ix[1:]],axis=-1).reshape(-1,4).tolist())
             faces.extend([ix[0,::-1].tolist(),ix[-1].tolist()])
         else:
-            t = np.array([0,.53,.63,.54,.49,1])
-            r = size*np.array([0,1.04,1.08,.88,.94,0])
-            a = np.arange(-1,5)*pi/2
+            # Turn a stretched icosahedron across the stalk. Its two
+            # staggered rings contribute ten samples to the visible outline.
+            angle = np.r_[0,np.arange(5),np.arange(5)+.5,0]*2*pi/5+.13*j
+            axis = np.repeat([-1,-.26,.26,1],[1,5,5,1])
+            radius = np.sqrt(1-axis*axis)
+            t = .5+.51*radius*sin(angle)
+            a = np.arctan2(radius*cos(angle),axis)-d+(0 if LYING else pi/2)
+            r = size*1.02*np.hypot(radius*cos(angle),axis)
             q = len(petals)
             y0 = .299+j*.04
-            for k in range(4):
-                cur,nex = q+1+k,q+1+(k+1)%4
-                faces.extend([(q,nex,cur),(q+5,cur,nex)])
-                mid = x+.011
-                left,right = x+.0055*k,x+.0055*(k+1)
-                uv.extend([(mid,y0),(right,y0+.018),(left,y0+.018),
-                           (mid,y0+.036),(left,y0+.018),(right,y0+.018)])
-        dx,dy,dz = centre(base+t*h)
-        reach = t*6.19+.44+1.2*sin(pi*t)
-        px,py,pz = orient(dx+reach*cos(d)+r*cos(a+d),dy+reach*sin(d)+r*sin(a+d),dz-.23*r*cos(a))
+            for k in range(5):
+                lo,nxt = q+1+k,q+1+(k+1)%5
+                faces.extend([(q,nxt,lo),(lo,nxt,lo+5),(lo+5,nxt,nxt+5),(q+11,lo+5,nxt+5)])
+                mid = x+.019
+                left,right = x+.0076*k,x+.0076*(k+1)
+                a0,b0 = (left,y0+.01),(right,y0+.01)
+                a1,b1 = (left,y0+.026),(right,y0+.026)
+                uv.extend([(mid,y0),b0,a0,a0,b0,a1,a1,b0,b1,(mid,y0+.036),a1,b1])
+        # Grow out of the side of the stem. Let each bud straighten
+        # slightly as it fills, especially on the outward-leaning sprays.
+        mid = base+.5*h
+        dx,dy,dz = centre(mid+.62*(t-.5)*h)
+        dz += .38*(t-.5)*h
+        reach = t*3.1+2.67+.55*sin(pi*t)
+        px,py,pz = orient(dx+reach*cos(d)+r*cos(a+d),dy+reach*sin(d)+r*sin(a+d),dz-.15*r*cos(a))
         petals.extend(np.stack([px,py,pz],axis=-1).reshape(-1,3).tolist())
     me = bpy.data.meshes.new('Whorls %02d'%i)
     me.from_pydata((np.array(petals)*.001).tolist(),[],faces)
@@ -161,5 +180,5 @@ def tie(high):
     return out
 
 def model(high):
-    rng = Random(21 if LYING else 44)
+    rng = Random(21 if LYING else 38)
     return [ob for i in range(COUNT) for ob in stalk(high,i,rng)]+tie(high)

@@ -53,6 +53,18 @@ def finish_maps(rgb,normal,orm,empty):
     # A few texels outside each chart keep the minified edges the same colour as the face.
     if PROP=='sealing':
         assert not empty[515:990,21:470].any(), 'Missed wax projection'
+    if PROP=='quill':
+        # The unbroken web has a matte finish. Compress the microgeometry
+        # on its broad charts before filtering to keep space for the barbs.
+        web = np.s_[:,:round(.73*len(rgb))]
+        normal[web] = [.5,.5,1]+.31*(normal[web]-[.5,.5,1])
+        orm[web] = [1,.81,0]+.28*(orm[web]-[1,.81,0])
+    if PROP.startswith('lavender'):
+        # These buds are only a few pixels high in the book. Keep the
+        # broad normals and ease the contrast in tight folds before filtering.
+        tips = np.s_[:round(.71*len(rgb))]
+        normal[tips] = [.5,.5,1]+.28*(normal[tips]-[.5,.5,1])
+        orm[tips] = [.98,.81,0]+.39*(orm[tips]-[.98,.81,0])
     if PROP=='letter':
         from letter import handwriting
         handwriting(rgb)
