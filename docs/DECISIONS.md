@@ -4,6 +4,12 @@ Directions the author approved or rejected, with the reason, so no session
 re-opens them. Newest first. The rules that follow from them live in the
 bibles and the prompt builders; this log keeps the why.
 
+- **2026-12-26: a missing texture never keeps the book shut.** One texture refused by the server left
+  the loader up for good. The book now opens with a plain stand-in in that texture's average colour,
+  after one more try; a request that hangs is given up after 10 s without a byte. The author approved
+  the look with textures missing, one at a time and all at once (the quill without its vane is a bare
+  shaft: a flat rectangle would look worse). The gate: `prototypes/capture.mjs blocked`.
+
 - **2026-12-07: the candle's light on the pages changes their brightness only.** The author
   asked for the light on the book to follow the light sources round it (the candle by the left
   page's head) without hurting readability or the tones and colours of the illustrations, which
