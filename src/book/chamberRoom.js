@@ -331,7 +331,7 @@ varying float vLive;`;
         fade.at = performance.now();
       },
       undefined,
-      () => console.warn("[book] the room's paintings did not load; it stays in its own colours")
+      (e) => console.warn("[book] the room's paintings did not load; it stays in its own colours", e)
     );
   }
   // a fade's share of its way, eased; it ends (Infinity) once whole

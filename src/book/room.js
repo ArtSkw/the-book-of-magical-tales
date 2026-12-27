@@ -1816,7 +1816,7 @@ function loadFireMask(onLoad) {
       onLoad(t);
     },
     undefined,
-    () => console.warn("[book] the hearth's mask did not load; the fire stays painted")
+    (e) => console.warn("[book] the hearth's mask did not load; the fire stays painted", e)
   );
   const empty = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   empty.needsUpdate = true;
@@ -2263,7 +2263,7 @@ function makeChamber(tex, weak, renderer, scene) {
         r.arrive();
         if (painting) r.paint(painting);
       })
-      .catch(() => console.warn("[book] the room round the desk did not load; the hearth's wall stands alone"));
+      .catch((e) => console.warn("[book] the room round the desk did not load; the hearth's wall stands alone", e));
   }
   const base = { glow: fireGlow.material.opacity, pool: firePool.material.opacity, streak: fireStreak.material.opacity };
   // t: seconds (frozen for review: still=1&t=); light: the room's share of the candle coming up
