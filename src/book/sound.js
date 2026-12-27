@@ -45,6 +45,9 @@ export const LEVELS = {
   "quill-rewrite": -12, "cover-open": -7, "cover-land": -8,
   // the tales' themes (the bed steps back while they play)
   "dragon-intro-theme": -8, "dragon-ending-theme": -8, "bell-intro-theme": -8, "bell-ending-theme": -8, "motif-end": -8,
+  // the forest's sit at the same -8 dB: these two already carry -6 dB of their own (gainDb in sounds.js,
+  // set in scripts/sfx/picks.mjs FOREST_GAIN), and the two add up
+  "forest-intro-theme": -2, "forest-ending-theme": -2,
   // the one click of every control
   clasp: -14,
   // spot sounds: the bell a little nearer, the far bell and the candle further

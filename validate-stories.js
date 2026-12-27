@@ -4,6 +4,9 @@ import { storyTranslations } from "./locales.js";
 // the 3D book's tales and their spread manifests (tales.js and pages.js hold data only)
 import { tales } from "./src/book/tales.js";
 import { allImageSources } from "./src/book/pages.js";
+// the sound script and the mix (both load without a browser)
+import { TALES as SOUNDSCAPE } from "./src/book/soundscape.js";
+import { LEVELS } from "./src/book/sound.js";
 
 const EXPECTED_PAGE_MIN = 9;
 const EXPECTED_PAGE_MAX = 10;
@@ -274,6 +277,16 @@ for (const tale of tales) {
   for (const src of allImageSources(tale.spreads || [])) {
     if (!src.startsWith("/assets/") || !inPublic(src)) {
       errors.push(`Book tale "${tale.id}": picture ${src} not found under public/`);
+    }
+  }
+}
+
+// Every theme a tale may play has its level in the mix (sound.js LEVELS): one left out plays at
+// 0 dB, several dB over the other tales' (as the forest's first did).
+for (const [id, { themes = {} }] of Object.entries(SOUNDSCAPE)) {
+  for (const theme of [themes.intro, themes.ending].flat().filter(Boolean)) {
+    if (!Number.isFinite(LEVELS[theme])) {
+      errors.push(`Book tale "${id}": theme "${theme}" has no level in LEVELS (src/book/sound.js)`);
     }
   }
 }
