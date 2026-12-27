@@ -62,7 +62,7 @@ function shotFlags(abs, m) {
   if (m.leadMs > 400) info.push(`cisza na początku ${num((m.leadMs / 1000).toFixed(1))} s (przytnę)`);
   if (m.endDb > -40) warn.push("urywa się na końcu"); else good.push("wybrzmiewa do ciszy");
   if (m.clipped > 10) warn.push("przester");
-  if (m.onsets > 14 || m.onsetRate) info.push("dużo zdarzeń");
+  if (m.onsets.length > 14) info.push("dużo zdarzeń");
   return { warn, good, info };
 }
 
