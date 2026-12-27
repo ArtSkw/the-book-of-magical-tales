@@ -39,7 +39,7 @@ const OPENING = { at: 5, rise: 8 };
 
 export const TALES = {
   "dragon-bridge": {
-    themes: { intro: "dragon-intro-theme", ending: ["dragon-ending-theme", "motif-end"] }, // the first that is mastered
+    themes: { intro: "dragon-intro-theme", ending: "dragon-ending-theme" },
     // the bridge over the brook, as the light goes (SET_BIBLE_dragon-bridge.md, colour script)
     places: {
       "bridge-evening": "db-bed-evening", // p1-3: early evening, the brook under the arch, reeds
@@ -61,7 +61,7 @@ export const TALES = {
     },
   },
   "moonhill-bell": {
-    themes: { intro: "bell-intro-theme", ending: ["bell-ending-theme", "motif-end"] },
+    themes: { intro: "bell-intro-theme", ending: "bell-ending-theme" },
     // the hilltop village (SET_BIBLE_moonhill-bell.md, colour script)
     places: {
       "square-evening": "mh-bed-square-evening", // p1-2: the square at evening
@@ -84,7 +84,7 @@ export const TALES = {
     },
   },
   "forest-oath": {
-    themes: { intro: "forest-intro-theme", ending: ["forest-ending-theme", "motif-end"] },
+    themes: { intro: "forest-intro-theme", ending: "forest-ending-theme" },
     // the oak forest from mist to noon (SET_BIBLE_forest-oath.md, colour script): the morning comes with the stag
     places: {
       "forest-mist": "fo-bed-mist", // p1-3: before dawn, thick still mist (the clearing, the path, the Heartwood)

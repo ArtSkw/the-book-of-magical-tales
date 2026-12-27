@@ -2298,7 +2298,6 @@ function makeChamber(tex, weak, renderer, scene) {
   return {
     group,
     update,
-    painted: Boolean(tex.chamberWall),
     surround,
     paint: (base) => (around ? around.paint(base) : (painting = base)),
     candle: (c) => around?.candle(c),

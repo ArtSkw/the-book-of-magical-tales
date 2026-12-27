@@ -44,7 +44,7 @@ export const LEVELS = {
   "seal-press": -12, "choice-motif": -5,
   "quill-rewrite": -12, "cover-open": -7, "cover-land": -8,
   // the tales' themes (the bed steps back while they play)
-  "dragon-intro-theme": -8, "dragon-ending-theme": -8, "bell-intro-theme": -8, "bell-ending-theme": -8, "motif-end": -8,
+  "dragon-intro-theme": -8, "dragon-ending-theme": -8, "bell-intro-theme": -8, "bell-ending-theme": -8,
   // the forest's sit at the same -8 dB: these two already carry -6 dB of their own (gainDb in sounds.js,
   // set in scripts/sfx/picks.mjs FOREST_GAIN), and the two add up
   "forest-intro-theme": -2, "forest-ending-theme": -2,
@@ -58,8 +58,8 @@ export const BED_DB = { place: -18, room: -22, themeDuck: -6 };
 const BED_FADE = 9; // s: the crossfade of a new place or time of day
 const THEME_COOLDOWN = 120; // s before a tale's theme plays again for the same page
 const THEME_FADE = 2; // s: a theme giving way (another tale, "Begin again", a turn off the last page)
-const TONAL = new Set(["choice-motif", "motif-end", "mh-bell", "mh-bell-far", "mh-bronze", "mh-hum", "dragon-intro-theme", "dragon-ending-theme", "bell-intro-theme", "bell-ending-theme"]);
-const MAX_VOICES = { "page-turn": 2, "quill-rewrite": 1, "choice-motif": 2, "motif-end": 1, "riffle-leaf": 6 };
+const TONAL = new Set(["choice-motif", "mh-bell", "mh-bell-far", "mh-bronze", "mh-hum", "dragon-intro-theme", "dragon-ending-theme", "bell-intro-theme", "bell-ending-theme"]);
+const MAX_VOICES = { "page-turn": 2, "quill-rewrite": 1, "choice-motif": 2, "riffle-leaf": 6 };
 const BUSES = ["ui", "sfx", "story", "music", "amb"];
 const BUDGET = 48 * 1024 * 1024; // decoded bytes kept (float PCM)
 const IDLE_AFTER = 300; // s without a touch before the bed fades

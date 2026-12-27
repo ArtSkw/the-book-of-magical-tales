@@ -1,8 +1,8 @@
 // Frames, load time and frame time of the real scene, from a headless Chrome driven over the
 // DevTools protocol (no dependency: Node's own fetch and WebSocket). Never ships.
 //
-// shot.sh (virtual time on SwiftShader) stays stuck on the loader: the textures decode off the
-// main thread and virtual time never waits for them. This waits for the book itself instead: the
+// (Chrome's virtual time stays stuck on the loader: the textures decode off the main thread and
+// virtual time never waits for them.) This waits for the book itself instead: the
 // veil gone, then a settle, then the capture.
 //
 //   node prototypes/capture.mjs shots <base-url> <out-dir> name:WxH[@dpr]:query [...]

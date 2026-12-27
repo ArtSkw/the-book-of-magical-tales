@@ -900,24 +900,6 @@ function framePlate(ctx, x, y, w, h) {
   ctx.restore();
 }
 
-// For art that carries its own painted frame line: a soft shadow, a hairline rule and corner dots.
-function framePainted(ctx, x, y, w, h) {
-  ctx.save();
-  ctx.strokeStyle = "rgba(42,26,15,0.85)";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
-  ctx.strokeStyle = C.rubric;
-  ctx.globalAlpha = 0.8;
-  ctx.lineWidth = 1.4;
-  ctx.strokeRect(x - 14, y - 14, w + 28, h + 28);
-  ctx.globalAlpha = 1;
-  for (const [cx, cy] of [[x - 14, y - 14], [x + w + 14, y - 14], [x - 14, y + h + 14], [x + w + 14, y + h + 14]]) {
-    dot(ctx, cx, cy, 6, C.gold);
-    dot(ctx, cx, cy, 2.2, C.rubric);
-  }
-  ctx.restore();
-}
-
 // ---------- text blocks ----------
 // A block knows its height for a width and draws itself at (x, y).
 
@@ -1346,7 +1328,7 @@ function imageBlock(img, entry, { mode, maxH, aspect, parchment, large = false }
         if (mode === "vignette") return;
         placeholder(ctx, ix, iy, b.w, b.h);
         settleIntoPaper(ctx, parchment, ix, iy, b.w, b.h);
-        return entry?.frame === "painted" ? framePainted(ctx, ix, iy, b.w, b.h) : framePlate(ctx, ix, iy, b.w, b.h);
+        return framePlate(ctx, ix, iy, b.w, b.h);
       }
       if (mode === "vignette") {
         ctx.save();
@@ -1360,8 +1342,7 @@ function imageBlock(img, entry, { mode, maxH, aspect, parchment, large = false }
       drawCover(ctx, img, ix, iy, b.w, b.h, entry.focus, entry.crop);
       ctx.restore();
       settleIntoPaper(ctx, parchment, ix, iy, b.w, b.h);
-      if (entry.frame === "painted") framePainted(ctx, ix, iy, b.w, b.h);
-      else framePlate(ctx, ix, iy, b.w, b.h);
+      framePlate(ctx, ix, iy, b.w, b.h);
     },
   };
 }
@@ -1567,16 +1548,9 @@ export function createPageArtist({ parchment, grain, images }) {
     } else {
       // a tale's last spread: the whole text, "The end" and an ornament on the left; the closing
       // emblem on its own page on the right, as large as a page allows, with the clasp that
-      // starts the tale again under it
-      if (t.ending) {
-        out.left = { type: "text", t, paragraphs: t.paragraphs, title: true, vignette: normaliseImage(spread.secondary) };
-        out.right = { type: "text", t, paragraphs: [], title: false, choice, vignette: image, emblem: true, cont: true, restart: true };
-      } else {
-        // vignette: text runs over both pages
-        const split = Math.ceil(t.paragraphs.length / 2);
-        out.left = { type: "text", t, paragraphs: t.paragraphs.slice(0, split), title: true, vignette: normaliseImage(spread.secondary) };
-        out.right = { type: "text", t, paragraphs: t.paragraphs.slice(split), title: false, choice, vignette: image, cont: true };
-      }
+      // starts the tale again under it (validate-stories.js keeps this layout to the ending)
+      out.left = { type: "text", t, paragraphs: t.paragraphs, title: true, vignette: normaliseImage(spread.secondary) };
+      out.right = { type: "text", t, paragraphs: [], title: false, choice, vignette: image, emblem: true, cont: true, restart: true };
     }
     return out;
   }
@@ -1776,8 +1750,7 @@ export function createPageArtist({ parchment, grain, images }) {
       if (img) drawCover(g, img, x, y, w, h, desc.image.focus, desc.image.crop);
       else placeholder(g, x, y, w, h);
       settleIntoPaper(g, parchment, x, y, w, h);
-      if (desc.image.frame === "painted") framePainted(g, x, y, w, h);
-      else frameFull(g, x, y, w, h);
+      frameFull(g, x, y, w, h);
     } else if (desc.type === "plate") {
       // a 5:4 plate the width of the column, with the choices (and the room kept for the longest
       // response) or the note under it; art in another format is cropped to it by its `focus`

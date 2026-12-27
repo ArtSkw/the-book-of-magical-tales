@@ -13,7 +13,7 @@
 //                                                               night bed (picks-redo4.json when present)
 //   then: node scripts/sfx/master.mjs
 //
-// - The choice motif and the ending motif are fixed here, from the motif sheet (picks-motif.json,
+// - The choice motif is fixed here, from the motif sheet (picks-motif.json,
 //   2026-10-25, set "mix"): every take the user starred anywhere, all tuned to D.
 // - The library: the user's own picks when their export is given; until then the library sheet's
 //   pre-stars (local-assets/sfx/sheets/library.json), which put the user's phase-0 picks first
@@ -49,7 +49,7 @@ const redo2Arg = arg("redo2") || (existsSync(DEFAULT_REDO2) ? DEFAULT_REDO2 : nu
 const manifest = JSON.parse(await readFile(path.join(ROOT, "scripts/sfx/manifest.json"), "utf8"));
 const byId = new Map(manifest.sounds.map((s) => [s.id, s]));
 
-// ---------------------------------------------------------------- the motifs (fixed)
+// ---------------------------------------------------------------- the motif (fixed)
 const MOTIF = {
   "choice-motif": {
     kind: "oneshot", bus: "music", mono: false,
@@ -62,11 +62,6 @@ const MOTIF = {
       { file: "choice-motif/choice-motif--sfx-v3-t01.wav", tune: "D", role: "last" },
     ],
   },
-  "motif-end": {
-    kind: "music", bus: "music",
-    note: "The user starred music_v2 t03 and t04 for one slot: t03 ends on a clean D major triad (D-A-F sharp) with its tail fully decayed (-64 dB) and even dynamics (LRA 4.5 LU); t04 ends D-A-E and still rings at the 12 s cut.",
-    takes: ["motif-end/motif-end--music-v2-t03.mp3"],
-  },
 };
 
 // ---------------------------------------------------------------- the library
@@ -77,6 +72,7 @@ if (redoArg) {
   const ex = JSON.parse(await readFile(path.resolve(redoArg), "utf8"));
   for (const [id, v] of Object.entries(ex.sounds)) redoChoice[id] = v.picked.map((p) => p.role).filter(Boolean)[0];
 }
+// (motif-end, the first shared ending, is retired; its picks are still in the library export)
 const SKIP = new Set(["choice-motif", "choice-motif-music", "harp-pluck", "motif-end"]);
 // No longer played since the soundscape redesign (2026-10-25: one bed per place, nothing fired as a
 // page lands, one click for every control, the choice without the quill line): not shipped.
@@ -175,8 +171,7 @@ if (redo2Arg) {
   out._about += ` Redo2: ${Object.keys(ex.sounds).join(", ")} from ${path.basename(redo2Arg)}.`;
 }
 // The tales' themes: each ships as its picked take (the first, if several were starred), as generated
-// (the music chain: trim, loudness, a short tail fade); once a tale has its own closing theme the
-// shared one (motif-end) is no longer its ending (soundscape.js plays the first that is mastered).
+// (the music chain: trim, loudness, a short tail fade).
 if (themesArg) {
   const ex = JSON.parse(await readFile(path.resolve(themesArg), "utf8"));
   // the dragon's opening holds its last D major chord from 8 s and the take drops it ~20 dB in its
@@ -187,8 +182,6 @@ if (themesArg) {
     const f = rel(v.picked[0].file);
     out[id] = { kind: "music", bus: "music", note: `themes (${ex.exportedAt})`, takes: [THEME_FIX[f] ? { file: f, ...THEME_FIX[f] } : f] };
   }
-  // both tales have their own closing theme: the shared one is retired
-  if (out["dragon-ending-theme"] && out["bell-ending-theme"]) delete out["motif-end"];
   out._about += ` Themes from ${path.basename(themesArg)}.`;
 }
 // Redo 3: the picked beds replace those of both tales (the tower comes back with its new take), the

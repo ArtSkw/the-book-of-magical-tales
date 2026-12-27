@@ -15,11 +15,9 @@
 //               "title"    – the title spread (dedication + title page)
 //   images      keyed by choice variant: { default: img } or { lantern: img, bread: img }
 //   variantFrom story page (1-based) whose choice selects the variant; omitted = always `default`
-//   img         a URL under public/ ("/assets/...") or { src, focus, crop, frame, alt }
+//   img         a URL under public/ ("/assets/...") or { src, focus, crop, alt }
 //               focus = which part of the picture to keep when it is cropped to the frame (0..1)
 //               crop  = fractions [l, t, r, b] to trim before framing
-//               frame = "gilded" (default: code-drawn gold band) | "painted" (the image carries its
-//                       own frame line; only a hairline rule and corner dots are added)
 //   tailpiece   optional transparent ornament placed under the text when the page has room
 //   alt         { pl, en } short description for the screen-reader mirror (may sit on img or entry)
 //
@@ -167,7 +165,6 @@ export function normaliseImage(entry) {
   const img = typeof entry === "string" ? { src: entry } : { ...entry };
   img.focus ||= [0.5, 0.5];
   img.crop ||= [0, 0, 0, 0];
-  img.frame ||= "gilded";
   return img;
 }
 

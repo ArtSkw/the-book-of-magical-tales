@@ -1060,8 +1060,6 @@ export function createBook({ tex, fittings, env, flame, reduced = false }) {
     root,
     leftPage,
     rightPage,
-    leftSide,
-    leftPivot,
     fadeLeft,
     fadeRight,
     sheet,
@@ -1070,7 +1068,6 @@ export function createBook({ tex, fittings, env, flame, reduced = false }) {
     leaves,
     rightMat,
     leftMat,
-    coverMat,
     state,
     setThickness,
     poseTurn,
@@ -1091,6 +1088,5 @@ export function createBook({ tex, fittings, env, flame, reduced = false }) {
       coverMat.roughnessMap = coverMat.metalnessMap = t.orm;
       coverMat.needsUpdate = true;
     },
-    bounds: { x: W + SQUARE + HINGE, z: D / 2 + SQUARE },
   };
 }

@@ -371,7 +371,6 @@ export function bed(src, dst, { xfade = 2, trim, gainDb = 0, hp = 150, notch = "
       ff("-i", src, "-af", chain(), "-c:a", "pcm_f32le", t1);
     }
   }
-  const eq = null;
   // a very quiet take is brought up first: loudnorm only accepts measurements down to -99 LUFS and
   // corrects best from near its target
   const pre = loudness(t1).I;

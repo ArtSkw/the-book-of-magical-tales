@@ -26,7 +26,7 @@
 // .m4a (AAC), mono 48/64 kbps for one-shots, stereo 64/96 kbps for beds and music. The engine's
 // manifest (default src/book/sounds.js) lists every file, its duration, loop and gain.
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { ROOT, RAW, SFX, probe, readPcm, detectPitch, shiftTo, noteName, oneshot, bed, encode, analyse, loudness, lowBand, TURN_FAMILY, BED_MAX_RAISE } from "./lib.mjs";
 
@@ -83,7 +83,6 @@ if (existsSync(MANIFEST)) {
 }
 // --prune: what the picks no longer hold leaves the book (its manifest entry and its files)
 if (flag("prune")) {
-  const { rmSync } = await import("node:fs");
   for (const id of Object.keys(entries).filter((id) => !picks[id])) {
     for (const v of entries[id].variants) for (const ext of ["webm", "m4a"]) rmSync(path.join(OUT, `${v.file}.${ext}`), { force: true });
     console.log(`  pruned ${id} (${entries[id].variants.length} file(s) per format)`);
@@ -148,7 +147,6 @@ for (const id of ids) {
   }
   entries[id] = { kind, bus: p.bus || (kind === "bed" ? "amb" : "sfx"), group: soundOf(firstFile)?.group || "misc", gainDb: p.gainDb ?? 0, loop: kind === "bed", variants };
   // files of this id the new set no longer has (fewer variants than before) leave the book
-  const { rmSync } = await import("node:fs");
   for (const f of before) if (!variants.some((v) => v.file === f)) for (const ext of ["webm", "m4a"]) rmSync(path.join(OUT, `${f}.${ext}`), { force: true });
 }
 await mkdir(path.dirname(MANIFEST), { recursive: true });

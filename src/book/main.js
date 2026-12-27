@@ -13,7 +13,6 @@
 //   reduced=1           behave as prefers-reduced-motion (crossfade instead of the curl)
 // For review and deterministic screenshots, in the dev server only (import.meta.env.DEV; a
 // deployed book ignores them):
-//   choice=lantern|bread   choice made on page 4
 //   still=1             no intro, time frozen at t (candle, dust, hearth) — for screenshots
 //   t=3                 frozen time in seconds (with still=1)
 //   turn=0.45           freeze a page turn at this progress (from `spread` to the next one)
@@ -193,7 +192,6 @@ const spreads = () => tales[state.tale].spreads;
 const story = (t = state.tale) => storyFor(tales[t].id);
 const choicesOf = (t) => (state.choicesByTale[tales[t].id] ||= {});
 const gIndex = (t = state.tale, i = state.spread) => tales[t].offset + i;
-if (rp.get("choice")) state.choices[4] = rp.get("choice");
 // ?choices= ids come from a link, so only an id that is one of that page's options is taken
 if (params.get("choices")) params.get("choices").split(",").forEach((id, i) => {
   const p = story()?.CHOICE_PAGES[i];
@@ -1109,7 +1107,7 @@ function chromeInsets() {
   const [top, bottom] = els.chrome;
   return { top: Math.max(14, top.offsetTop + top.offsetHeight + GAP), bottom: Math.max(14, window.innerHeight - bottom.offsetTop + GAP), side: 10 + Math.max(safe.left, safe.right) };
 }
-const BOUNDS = { x: W + SQUARE + HINGE, z: D / 2 + SQUARE }; // as book.bounds, before the book is built
+const BOUNDS = { x: W + SQUARE + HINGE, z: D / 2 + SQUARE }; // the open book's half extents
 // The profile a page lies in now (before the book is built: the one it will have).
 function profileOf(side) {
   const p = book && (side === "right" ? book.state.profR : book.state.profL);
@@ -2720,12 +2718,9 @@ function openGate() {
 }
 // Not focused on its own (it would wear the focus ring before anyone touched it): Tab reaches it,
 // and Enter, Space or an arrow key opens the book from anywhere.
-// It comes up where the loader was, as the loader goes (index.html, "the gate"); shown before the
-// desk is ready it would wait (dimmed, aria-disabled), never looking pressable too early.
+// It comes up where the loader was, as the loader goes (index.html, "the gate"), only once
+// the desk is ready (liftVeil).
 function showGate() {
-  const ready = Boolean(state.intro?.lifted);
-  els.gate.classList.toggle("waiting", !ready);
-  els.gate.setAttribute("aria-disabled", String(!ready));
   els.gate.hidden = false;
   requestAnimationFrame(() => els.gate.classList.add("shown"));
 }
