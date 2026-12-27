@@ -45,4 +45,4 @@ npm run build      # dist/, deployed to GitHub Pages from main
 tales' text; `public/` its pictures, textures, models and sounds. The art and
 sound pipelines live in `prototypes/` and `scripts/sfx/` and never ship.
 
-Two tales so far. New ones follow [docs/TALE_TEMPLATE.md](docs/TALE_TEMPLATE.md).
+Three tales so far. New ones follow [docs/TALE_TEMPLATE.md](docs/TALE_TEMPLATE.md).

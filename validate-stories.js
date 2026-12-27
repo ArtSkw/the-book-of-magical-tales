@@ -239,8 +239,8 @@ function checkChoiceText(story) {
 
 // The page rule of the 3D book (src/book/pages.js): the left page carries only text, the
 // right page the picture (a 5:4 plate with the choices or the note under it, or a 2:3 portrait),
-// chosen from the page's content when a spread gives no layout. Only the ending page runs its
-// text over both pages round the closing emblem ("vignette").
+// chosen from the page's content when a spread gives no layout. Only the ending page
+// has the closing emblem there instead ("vignette").
 for (const tale of tales) {
   if (!tale.spreads) continue;
   const story = stories.find((s) => s.id === tale.id);

@@ -9,9 +9,9 @@
 //               "full"     – portrait 2:3 illustration fills the right page inside a parchment margin
 //               "plate"    – framed 5:4 picture, the width of the text column, on the right page with
 //                            the choices or the note under it (pageArt.js PLATE)
-//               "vignette" – a tale's ending page only (validate-stories.js checks it): text runs
-//                            across both pages, the closing emblem (`images`) under the text on the
-//                            left, a transparent ornament (`secondary`) on the right
+//               "vignette" – a tale's ending page only (validate-stories.js checks it): the
+//                            whole text on the left with a transparent ornament (`secondary`)
+//                            under it, the closing emblem (`images`) on the right
 //               "title"    – the title spread (dedication + title page)
 //   images      keyed by choice variant: { default: img } or { lantern: img, bread: img }
 //   variantFrom story page (1-based) whose choice selects the variant; omitted = always `default`

@@ -25,7 +25,7 @@ The tone and values come from `BRIEF.md`; how sentences, choices and wonder are 
 - ✓ A page has a choice **or** a curiosity note, never both: under the picture there is room for one or the other. In practice notes sit on the odd consequence pages (1, 3, 5, 7, 9).
 - ✓ Every picture the tale's spread manifest (`src/book/pages.js`) names exists under `public/`, spelled exactly (GitHub Pages is case-sensitive).
 - Every page needs a distinct illustration composition. Page 1 can be a cover-like wide tableau; later pages should vary between close-ups, medium scenes, detail vignettes, low views, object-focused images, group scenes, and final tableaux.
-- The picture's format follows the page: a page with a choice or a note gets a framed **5:4 plate** with the choices or the note under it; a page with neither gets a **2:3 portrait**. The ending page runs its text across both pages, with a closing emblem instead of a picture. Plan compositions for the right format from the start.
+- The picture's format follows the page: a page with a choice or a note gets a framed **5:4 plate** with the choices or the note under it; a page with neither gets a **2:3 portrait**. The ending page keeps its text on the left too, with a closing emblem on the right instead of a picture. Plan compositions for the right format from the start.
 - Choices should be kind, valid, nonviolent, and softly acknowledged later.
 - Do not add retired discussion-prompt fields, explicit value-label fields, choice-based value-label maps, or the 2D app's art and animation fields (`art*`, `cue*`, `visual*`, `illustration`). The book does not use them.
 - Keep middle pages grounded in action, sensory detail, practical causes, and visible consequences. Save explicit value summary for the final page.
@@ -38,7 +38,7 @@ The tone and values come from `BRIEF.md`; how sentences, choices and wonder are 
 - **After a choice:** the next page is the chosen option's own page (`bodyByChoice`), with that option's picture. An earlier choice can return later as one paragraph (`paragraphByChoice`). There is no echo line.
 - **Choice:** two tabs with wax seals under the plate. The chosen seal is pressed and its `response` is written in under the tabs. The reader cannot turn on until they have chosen.
 - **Curiosity note:** under the plate, titled "Did you know...?" / "Czy wiesz, że...?". `curiosityNoteByChoice` lets the note itself depend on an earlier choice.
-- **Ending page:** the text runs over both pages: the first half with the closing emblem under it on the left, the rest with a small ornament and the "Begin again" button on the right.
+- **Ending page:** the whole text on the left with a small ornament under it; on the right the closing emblem on a page of its own, with the "Begin again" button under it.
 - **Ribbon:** each tale has a silk ribbon in the book (colour and an embroidered motif) that opens its title spread.
 - `shortTitle` is still required by the validator but no longer shown.
 
